@@ -127,10 +127,10 @@ function render(data) {
     ' &middot; Server time ' + data.serverTimePKT + ' PKT</div></div>';
 
   document.getElementById('main').innerHTML =
-    card('Shumali Phatak (northern crossing)') +
-    card('Second crossing (name to confirm)') +
-    '<div class="meta" style="padding:0 4px">Both crossings are on the same line, so they close for the same train. ' +
-    'Second crossing name will be confirmed by the team.</div>';
+    card('Kachari Road Wala Phatak') +
+    card('Doosra Phatak (koi khaas naam nahi)') +
+    '<div class="meta" style="padding:0 4px">Both phataks are on the same line, so they close for the same train. ' +
+    'Alternate route: overpass wala pull.</div>';
 
   document.getElementById('upcoming').innerHTML = (data.upcoming || []).map(u =>
     '<div class="row"><div><div class="t">' + u.name + ' ' + u.number + '</div>' +
