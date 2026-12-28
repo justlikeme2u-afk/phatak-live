@@ -8,10 +8,14 @@ Test version for Salman and team (from 28 Dec 2026). No login, no cost.
 
 ## How it works
 
-1. Pakistan Railways trains carry GPS. The public feed is read via
-   [PakTrainLive](https://paktrainlive.com/live-map) (credited on the site).
-2. `api/status.js` (Vercel serverless) fetches that public page at most
-   once per minute (server-side cache), parses live trains, and estimates
+1. Pakistan Railways trains carry GPS. The public feed is read via public
+   live tracker pages (credited on the site): first
+   [PakTrainLive](https://paktrainlive.com/live-map); if that is unreachable
+   from the server (it returned HTTP 403 to Vercel on 28 Dec 2026),
+   [Pakistan Live Trains](https://trains.metro-status.com) live train pages
+   for the Liaquatpur trains running now.
+2. `api/status.js` (Vercel serverless) fetches upstream at most about once
+   per minute (server-side cache), parses live trains, and estimates
    each train's arrival at Liaquatpur:
    - scheduled arrival + live delay, or
    - next-station ETA +/- segment minutes (freight / through trains).

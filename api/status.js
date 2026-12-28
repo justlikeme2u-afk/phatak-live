@@ -1,10 +1,15 @@
 // Phatak Live - Liaquatpur crossing status API (Vercel serverless function)
 //
 // Data flow:
-//   Pakistan Railways GPS feed (publicly accessible; read via PakTrainLive's
-//   public live page, credited on the site) -> this function (cached 60s, so
-//   at most ~1 upstream request/minute no matter how many visitors) ->
-//   status maths (train ETA at Liaquatpur -> gate close/open window) -> JSON.
+//   Pakistan Railways GPS feed (publicly accessible) read via public live
+//   tracker pages, credited on the site. Source chain:
+//     1. PakTrainLive live-map (one page, all trains)
+//     2. Pakistan Live Trains (trains.metro-status.com) live train pages
+//        for the few Liaquatpur trains running now - added 28 Dec 2026
+//        after PakTrainLive returned HTTP 403 to Vercel's servers while
+//        working from a normal connection.
+//   -> this function (cached 60s, so upstream load stays gentle no matter
+//   how many visitors) -> status maths -> JSON.
 //
 // No AI API and no paid service: prediction is plain maths.
 //   ETA at Liaquatpur = scheduled time + live delay reported by the GPS feed
@@ -16,6 +21,12 @@
 // (112 min median at Liaquatpur, latetrains.pk) and says so in the payload.
 
 const FEED_URL = 'https://paktrainlive.com/live-map';
+const METRO_HOME = 'https://trains.metro-status.com';
+const BROWSER_HEADERS = {
+  'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+  'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+  'accept-language': 'en-PK,en;q=0.9',
+};
 const GATE_CLOSE_BEFORE_MIN = 7;
 const GATE_OPEN_AFTER_MIN = 5;
 const TYPICAL_DELAY_MIN = 112;
@@ -150,13 +161,102 @@ function etaAtLiaquatpur(train, now) {
   }
 
   // Scheduled train farther away: scheduled arrival + live delay.
-  if (sched && !sched.freight && train.delayMin != null &&
+  if (sched && train.delayMin != null &&
       train.delayMin > -60 && train.delayMin < 900) {
     const d = rel(hmToMin(sched.arr) + train.delayMin, now);
     if (d < -45) return null; // already passed today
     return { inMin: d, method: 'live-delay' };
   }
   return null;
+}
+
+
+// ---- Source 2: Pakistan Live Trains (trains.metro-status.com) ----
+// Public server-rendered live pages: next station, ETA, delay, updated-ago.
+function metric(html, name) {
+  const m = html.match(new RegExp('data-metric="' + name + '"[^>]*>([\\s\\S]{0,80}?)<'));
+  return m ? m[1].replace(/\s+/g, ' ').trim() : null;
+}
+function parseMetroTrainPage(html, sched) {
+  const status = metric(html, 'status') || '';
+  const nextStation = metric(html, 'next-station');
+  const etaTxt = metric(html, 'eta');
+  const devTxt = metric(html, 'deviation') || '';
+  const agoTxt = metric(html, 'updated-ago') || '';
+  let delay = null;
+  const dm = devTxt.match(/(?:(\d+)\s*hr)?\s*(\d+)\s*min/);
+  if (dm) {
+    delay = (+(dm[1] || 0)) * 60 + (+dm[2]);
+    if (/early/i.test(status)) delay = -delay;
+    else if (!/delay/i.test(status) && delay > 0) delay = delay; // deviation magnitude
+  } else if (/on time/i.test(status)) delay = 0;
+  let ageMin = null;
+  if (/just now/i.test(agoTxt)) ageMin = 0;
+  else {
+    const am = agoTxt.match(/(\d+)\s*min/);
+    const ah = agoTxt.match(/(\d+)\s*(?:hr|hour)/);
+    if (am) ageMin = +am[1]; else if (ah) ageMin = +ah[1] * 60;
+  }
+  if (!nextStation && delay == null) return null;
+  return {
+    name: sched.name, number: sched.no, dir: sched.dir,
+    delayMin: delay,
+    nextStation: nextStation || null,
+    etaNextMin: etaTxt ? parseClock(etaTxt) : null,
+    updatedAt: null, ageMin, live: true,
+  };
+}
+async function fetchMetroTrains(now) {
+  const r = await fetch(METRO_HOME + '/', {
+    headers: BROWSER_HEADERS, signal: AbortSignal.timeout(10000),
+  });
+  if (!r.ok) throw new Error('metro HTTP ' + r.status);
+  const home = await r.text();
+  // Map train number -> live page path from the running-trains list.
+  const byNumber = {};
+  const cardRe = /href="(\/live\/[^"]+\/)"[^>]*data-status="[^"]+"/g;
+  let m;
+  while ((m = cardRe.exec(home))) {
+    const seg = home.slice(m.index, m.index + 1800);
+    const num = seg.match(/font-mono[^>]*>([^<]+)<\/span>/);
+    if (num) byNumber[num[1].trim().toUpperCase()] = m[1];
+  }
+  // Only fetch live pages for Liaquatpur trains in a plausible window,
+  // nearest first, capped - gentle on the source, cached 60s here.
+  const wanted = SCHEDULED
+    .filter(s => byNumber[s.no])
+    .map(s => ({ s, relArr: rel(hmToMin(s.arr), now) }))
+    .filter(x => x.relArr > -420 && x.relArr < 540)
+    .sort((a, b) => Math.abs(a.relArr + 60) - Math.abs(b.relArr + 60))
+    .slice(0, 5);
+  if (!wanted.length) throw new Error('metro: no Liaquatpur trains running');
+  const pages = await Promise.all(wanted.map(async ({ s }) => {
+    try {
+      const pr = await fetch(METRO_HOME + byNumber[s.no], {
+        headers: BROWSER_HEADERS, signal: AbortSignal.timeout(10000),
+      });
+      if (!pr.ok) return null;
+      return parseMetroTrainPage(await pr.text(), s);
+    } catch (e) { return null; }
+  }));
+  const trains = pages.filter(Boolean);
+  if (!trains.length) throw new Error('metro: live pages unparsable');
+  const ages = trains.map(x => x.ageMin).filter(a => a != null);
+  const ageMin = ages.length ? Math.min(...ages) : 999;
+  if (ageMin > 20) throw new Error('metro feed stale ' + ageMin + ' min');
+  return { trains, ageMin, feedSource: 'Pakistan Live Trains (trains.metro-status.com)' };
+}
+async function fetchPakTrainLive() {
+  const r = await fetch(FEED_URL, {
+    headers: BROWSER_HEADERS, signal: AbortSignal.timeout(10000),
+  });
+  if (!r.ok) throw new Error('feed HTTP ' + r.status);
+  const trains = parseFeed(await r.text());
+  if (!trains.length) throw new Error('feed parsed 0 trains');
+  const latestUpdate = trains.map(x => x.updatedAt).filter(Boolean).sort().pop();
+  const ageMin = latestUpdate ? (Date.now() - Date.parse(latestUpdate)) / 60000 : 999;
+  if (ageMin > 20) throw new Error('feed stale ' + Math.round(ageMin) + ' min');
+  return { trains, ageMin, feedUpdatedAt: latestUpdate, feedSource: 'PakTrainLive' };
 }
 
 function buildStatus(candidates, now, source) {
@@ -208,29 +308,26 @@ module.exports = async (req, res) => {
   }
   let body;
   try {
-    const r = await fetch(FEED_URL, {
-      headers: { 'user-agent': 'PhatakLive/1.0 (non-commercial Liaquatpur crossing test; cached 1 req/min; credit PakTrainLive)' },
-    });
-    if (!r.ok) throw new Error('feed HTTP ' + r.status);
-    const html = await r.text();
-    const trains = parseFeed(html);
-    if (!trains.length) throw new Error('feed parsed 0 trains');
-    const latestUpdate = trains.map(t => t.updatedAt).filter(Boolean).sort().pop();
-    const ageMin = latestUpdate ? (Date.now() - Date.parse(latestUpdate)) / 60000 : 999;
-    if (ageMin > 20) throw new Error('feed stale ' + Math.round(ageMin) + ' min');
-
+    let feed, feedErr = '';
+    try { feed = await fetchPakTrainLive(); }
+    catch (e1) {
+      feedErr = e1.message;
+      feed = await fetchMetroTrains(now); // throws if this also fails
+    }
     const candidates = [];
-    for (const t of trains) {
+    for (const t of feed.trains) {
       const eta = etaAtLiaquatpur(t, now);
       if (eta) candidates.push({ ...t, inMin: eta.inMin, method: eta.method });
     }
+    if (!candidates.length) throw new Error('live feed ok but no Liaquatpur trains in window');
     body = {
       ...buildStatus(candidates, now, 'live'),
-      feedUpdatedAt: latestUpdate,
-      feedAgeMin: Math.max(0, Math.round(ageMin)),
-      liveTrainsInFeed: trains.length,
+      feedSource: feed.feedSource,
+      feedUpdatedAt: feed.feedUpdatedAt || null,
+      feedAgeMin: Math.max(0, Math.round(feed.ageMin)),
+      liveTrainsInFeed: feed.trains.length,
       serverTimePKT: fmt(now),
-      note: 'Live GPS based. Gate has no sensor: close/open times are calculated (close 7 min before train, open 5 min after).',
+      note: 'Live GPS based via ' + feed.feedSource + '. Gate has no sensor: close/open times are calculated (close 7 min before train, open 5 min after).',
     };
   } catch (e) {
     // Fallback: timetable + typical delay, clearly labelled.

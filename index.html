@@ -76,7 +76,8 @@
   <footer>
     <div id="source"></div>
     Live train GPS data: Pakistan Railways feed via
-    <a href="https://paktrainlive.com/live-map" target="_blank" rel="noopener">PakTrainLive</a> (credit).
+    <a href="https://paktrainlive.com/live-map" target="_blank" rel="noopener">PakTrainLive</a> or
+    <a href="https://trains.metro-status.com" target="_blank" rel="noopener">Pakistan Live Trains</a> (credit).
     Gate close/open times are calculated: gate closes about 7 minutes before the train reaches
     Liaquatpur and opens about 5 minutes after it passes. The gate itself has no sensor.
     Official confirmation: Pakistan Railways helpline <b>117</b>.
@@ -142,7 +143,7 @@ function render(data) {
 
   document.getElementById('source').innerHTML =
     (data.source === 'live'
-      ? 'Live feed: ' + data.liveTrainsInFeed + ' trains reporting GPS right now. '
+      ? 'Live feed via ' + (data.feedSource || 'live tracker') + ': ' + data.liveTrainsInFeed + ' trains reporting GPS right now. '
       : '<span class="err">' + data.note + '</span><br>');
 
   if (lastStatus && lastStatus !== data.status && Notification && Notification.permission === 'granted') {
