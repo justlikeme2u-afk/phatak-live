@@ -33,12 +33,13 @@ const TYPICAL_DELAY_MIN = 112;
 // Station is BETWEEN the two phataks (Salman, 29 Dec 2026): train enters
 // through one, stops at station, rear phatak opens, front stays closed,
 // then train passes front phatak and it opens ~2 min later.
-// ASSUMPTION to confirm with Salman: Kachari Road = north (Multan/
-// Bahawalpur) side, scene left; Doosra = south (Khanpur/Rohri) side.
-// Swap the side values here if wrong - one-line fix.
+// Confirmed by Salman 29 Dec 2026: Doosra = north (Multan/Bahawalpur)
+// side, scene left; Kachari Road = south (Khanpur/Rahim Yar Khan) side,
+// scene right. Train from Multan enters Doosra first, exits Kachari;
+// train from Khanpur enters Kachari first, exits Doosra.
 const PHATAKS = [
-  { id: 'kachari', name: 'Kachari Road Wala Phatak', side: 'north' },
-  { id: 'doosra', name: 'Doosra Phatak', side: 'south' },
+  { id: 'doosra', name: 'Doosra Phatak', side: 'north' },
+  { id: 'kachari', name: 'Kachari Road Wala Phatak', side: 'south' },
 ];
 const STATION_ZONE_KM = 3;   // GPS this close = train at station/phatak
 const NEAR_ZONE_KM = 8;      // just passed: front gate may still be closed

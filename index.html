@@ -151,8 +151,8 @@ footer{margin-top:20px;font-size:.78rem;color:var(--muted);text-align:center}
 <rect x="28" y="456" width="352" height="38" rx="10"/><rect x="420" y="456" width="352" height="38" rx="10"/>
 </g>
 <g fill="#10231c" font-size="22" text-anchor="middle">
-<text x="204" y="483" textLength="320" lengthAdjust="spacingAndGlyphs">1. KACHARI ROAD PHATAK</text>
-<text x="596" y="483" textLength="250" lengthAdjust="spacingAndGlyphs">2. DOOSRA PHATAK</text>
+<text x="204" y="483" textLength="250" lengthAdjust="spacingAndGlyphs">1. DOOSRA PHATAK</text>
+<text x="596" y="483" textLength="320" lengthAdjust="spacingAndGlyphs">2. KACHARI ROAD PHATAK</text>
 </g>
 
 <g id="bubble">
@@ -200,8 +200,8 @@ footer{margin-top:20px;font-size:.78rem;color:var(--muted);text-align:center}
 </div>
 
 <div class="cards">
-<article class="card" id="card-kachari" data-s="unknown"><h3>KACHARI ROAD WALA PHATAK</h3><b data-st>—</b><p data-cd>—</p></article>
-<article class="card" id="card-doosra" data-s="unknown"><h3>DOOSRA PHATAK (KOI KHAAS NAAM NAHI)</h3><b data-st>—</b><p data-cd>—</p></article>
+<article class="card" id="card-doosra" data-s="unknown"><h3>DOOSRA PHATAK (KOI KHAAS NAAM NAHI) — MULTAN SIDE</h3><b data-st>—</b><p data-cd>—</p></article>
+<article class="card" id="card-kachari" data-s="unknown"><h3>KACHARI ROAD WALA PHATAK — KHANPUR SIDE</h3><b data-st>—</b><p data-cd>—</p></article>
 </div>
 <p class="meta">Station dono phatakon ke darmiyan hai, is liye ek khula aur ek band ho sakta hai. Alternate route: overpass wala pull.</p>
 
@@ -224,10 +224,10 @@ footer{margin-top:20px;font-size:.78rem;color:var(--muted);text-align:center}
 <h2>Feedback — asal haal bataein</h2>
 <section class="fb" aria-label="Phatak feedback">
 <p class="meta" style="margin-top:0">Jo phatak aap ke samne hai, us ka asal haal select karein. Photo lein to saaf pata chalega konsa phatak khula ya band hai. Photo aap ke phone par rehti hai, share dabane par hi jati hai.</p>
-<h3>Kachari Road Wala Phatak asal mein?</h3>
-<div class="opts"><button type="button" data-actual="kachari:KHULA">✅ KHULA hai</button><button type="button" data-actual="kachari:BAND">🛑 BAND hai</button></div>
-<h3>Doosra Phatak asal mein?</h3>
+<h3>Doosra Phatak (Multan side) asal mein?</h3>
 <div class="opts"><button type="button" data-actual="doosra:KHULA">✅ KHULA hai</button><button type="button" data-actual="doosra:BAND">🛑 BAND hai</button></div>
+<h3>Kachari Road Wala Phatak (Khanpur side) asal mein?</h3>
+<div class="opts"><button type="button" data-actual="kachari:KHULA">✅ KHULA hai</button><button type="button" data-actual="kachari:BAND">🛑 BAND hai</button></div>
 <h3>Website ka status sahi tha?</h3>
 <div class="opts"><button type="button" data-fb="Sahi tha">👍 Sahi tha</button><button type="button" data-fb="Galat tha">👎 Galat tha</button></div>
 <h3>Photo (phatak ki tasveer)</h3>
@@ -403,7 +403,7 @@ function render(){
   set("count",countText);
   var phataks=(d&&Array.isArray(d.phataks))?d.phataks:[];
   var byId={};phataks.forEach(function(x){byId[x.id]=x});
-  [["kachari",300],["doosra",500]].forEach(function(pair){
+  [["doosra",300],["kachari",500]].forEach(function(pair){
     var ph=byId[pair[0]],cx=pair[1];
     var pst=expired||!ph?"unknown":stateOf(ph.status);
     var card=$("card-"+pair[0]);
@@ -594,7 +594,7 @@ $("fbRemovePhoto").addEventListener("click",function(){
 function fbText(){
   var d=data||{},t=d.train||{};
   var phs=(Array.isArray(d.phataks)?d.phataks:[]).map(function(x){return x.name+": website "+x.status}).join(" | ");
-  var actual="Kachari asal: "+(fbActual.kachari||"nahi bataya")+" | Doosra asal: "+(fbActual.doosra||"nahi bataya");
+  var actual="Doosra (Multan side) asal: "+(fbActual.doosra||"nahi bataya")+" | Kachari (Khanpur side) asal: "+(fbActual.kachari||"nahi bataya");
   return "Phatak feedback: "+(fbVerdict?fbVerdict.toUpperCase():"—")+
     " | Time: "+new Date().toLocaleTimeString("en-US",{timeZone:"Asia/Karachi"})+" PKT"+
     " | "+actual+" | "+phs+
