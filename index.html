@@ -73,12 +73,19 @@ footer{margin-top:20px;font-size:.78rem;color:var(--muted);text-align:center}
 .scene text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-weight:800}
 .arm{transition:transform 1.4s ease-in-out}
 .lamp{fill:#46534f}
-.scene[data-s=open] .g{fill:#22d46f}
-.scene[data-s=warn] .a{fill:#ffb020;animation:blink 1s steps(1) infinite}
-.scene[data-s=warn] .r{fill:#ff3b3b;animation:blink 1s steps(1) -.5s infinite}
-.scene[data-s=closed] .r{fill:#ff3030;animation:blink .9s steps(1) infinite}
+.sig[data-s=open] .g{fill:#22d46f}
+.sig[data-s=warn] .a{fill:#ffb020;animation:blink 1s steps(1) infinite}
+.sig[data-s=warn] .r{fill:#ff3b3b;animation:blink 1s steps(1) -.5s infinite}
+.sig[data-s=closed] .r{fill:#ff3030;animation:blink .9s steps(1) infinite}
 .traffic{display:none}
-.scene[data-s=closed] .traffic,.scene[data-s=warn] .traffic{display:inline}
+.traffic[data-s=closed],.traffic[data-s=warn]{display:inline}
+.card[data-s=open]{--c:var(--green)} .card[data-s=warn]{--c:var(--amber)} .card[data-s=closed]{--c:var(--red)}
+.fb{margin-top:12px;padding:16px;border:1px solid var(--line);border-radius:18px;background:#fff}
+.fb h3{font-size:.85rem;margin:12px 0 8px}
+.fb .opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fb button.sel{border-color:var(--ink);background:#eef6f1;box-shadow:inset 0 0 0 2px var(--ink)}
+.fb input[type=file]{width:100%;padding:12px;border:1.5px dashed var(--line);border-radius:14px;background:#fbfdfc}
+#fbPreview{max-width:100%;border-radius:14px;margin-top:10px;border:1px solid var(--line)}
 @keyframes blink{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -136,7 +143,7 @@ footer{margin-top:20px;font-size:.78rem;color:var(--muted);text-align:center}
 <g id="train"></g>
 <g id="frontGates"></g>
 
-<g class="traffic" id="traffic"></g>
+<g id="traffic"></g>
 <g id="signals"></g>
 
 <!-- labels -->
@@ -193,10 +200,10 @@ footer{margin-top:20px;font-size:.78rem;color:var(--muted);text-align:center}
 </div>
 
 <div class="cards">
-<article class="card"><h3>KACHARI ROAD WALA PHATAK</h3><b data-st>—</b><p data-cd>—</p></article>
-<article class="card"><h3>DOOSRA PHATAK (KOI KHAAS NAAM NAHI)</h3><b data-st>—</b><p data-cd>—</p></article>
+<article class="card" id="card-kachari" data-s="unknown"><h3>KACHARI ROAD WALA PHATAK</h3><b data-st>—</b><p data-cd>—</p></article>
+<article class="card" id="card-doosra" data-s="unknown"><h3>DOOSRA PHATAK (KOI KHAAS NAAM NAHI)</h3><b data-st>—</b><p data-cd>—</p></article>
 </div>
-<p class="meta">Dono phatak ek hi train ke liye band hote hain. Alternate route: overpass wala pull.</p>
+<p class="meta">Station dono phatakon ke darmiyan hai, is liye ek khula aur ek band ho sakta hai. Alternate route: overpass wala pull.</p>
 
 <h2>Agle 2 ghante — gate kab band hoga</h2>
 <div class="tl" id="timeline"><p class="meta">Loading…</p></div>
@@ -214,13 +221,29 @@ footer{margin-top:20px;font-size:.78rem;color:var(--muted);text-align:center}
 <div class="warn">⚠️ <b>Goods train (maal gaari)</b> bhi phatak band karti hai. Ye kuch minutes ke liye list se miss ho sakti hai. Page par nahi, gate par yaqeen karein.</div>
 <div class="warn safe">🛑 Ye sirf planning ki maloomat hai. Band phatak kabhi cross na karein.</div>
 
-<h2>Kya ye status sahi tha?</h2>
-<div class="two">
-<button type="button" data-fb="Sahi tha">👍 Sahi tha</button>
-<button type="button" data-fb="Galat tha">👎 Galat tha</button>
+<h2>Feedback — asal haal bataein</h2>
+<section class="fb" aria-label="Phatak feedback">
+<p class="meta" style="margin-top:0">Jo phatak aap ke samne hai, us ka asal haal select karein. Photo lein to saaf pata chalega konsa phatak khula ya band hai. Photo aap ke phone par rehti hai, share dabane par hi jati hai.</p>
+<h3>Kachari Road Wala Phatak asal mein?</h3>
+<div class="opts"><button type="button" data-actual="kachari:KHULA">✅ KHULA hai</button><button type="button" data-actual="kachari:BAND">🛑 BAND hai</button></div>
+<h3>Doosra Phatak asal mein?</h3>
+<div class="opts"><button type="button" data-actual="doosra:KHULA">✅ KHULA hai</button><button type="button" data-actual="doosra:BAND">🛑 BAND hai</button></div>
+<h3>Website ka status sahi tha?</h3>
+<div class="opts"><button type="button" data-fb="Sahi tha">👍 Sahi tha</button><button type="button" data-fb="Galat tha">👎 Galat tha</button></div>
+<h3>Photo (phatak ki tasveer)</h3>
+<input type="file" id="fbPhoto" accept="image/*" capture="environment" aria-label="Phatak ki photo lein ya select karein">
+<img id="fbPreview" alt="Feedback photo preview" hidden>
+<div class="opts" style="margin-top:10px">
+<button type="button" id="fbShare">📤 Photo + feedback share karein</button>
+<button type="button" id="fbWhats">💬 WhatsApp par bhejein</button>
+</div>
+<div class="opts" style="margin-top:10px">
+<button type="button" id="fbCopy">📋 Feedback copy karein</button>
+<button type="button" id="fbRemovePhoto">🗑️ Photo hata dein</button>
 </div>
 <p class="meta" id="copied" aria-live="polite"></p>
 <textarea id="msg" readonly hidden aria-label="Feedback message"></textarea>
+</section>
 
 <footer>Har 30 second mein update hota hai</footer>
 </main>
@@ -253,7 +276,7 @@ for(i=0;i<5;i++)poles.push(el("path",{d:"M0 248V214M-10 219H10"},$("poles")));
 for(i=0;i<30;i++)sleepers.push(el("line",{x1:0,y1:294,x2:-5,y2:320},$("sleepers")));
 
 /* ---------- gates, signals, traffic ---------- */
-var arms=[];
+var arms=[],armsByCx={300:[],500:[]};
 function gate(layer,cx,pivotOff,len,y){
   var g=el("g",{transform:"translate("+(cx-pivotOff)+" "+y+")"},layer);
   el("rect",{x:-6,y:0,width:12,height:28,rx:2,fill:"#33403c"},g);
@@ -261,15 +284,16 @@ function gate(layer,cx,pivotOff,len,y){
   el("rect",{x:0,y:-6,width:len,height:12,rx:4,fill:"url(#stripe)",stroke:"#7d1717","stroke-width":1.2},arm);
   el("rect",{x:-20,y:-8,width:20,height:16,rx:4,fill:"#33403c"},arm);
   el("circle",{r:6,fill:"#ffd60a"},g);
-  arms.push(arm);
+  arms.push(arm);armsByCx[cx].push(arm);
 }
 [300,500].forEach(function(cx){
   gate($("backGates"),cx,46,92,266);
   gate($("frontGates"),cx,56,112,346);
-  svg($("signals"),
+  var sig=svg($("signals"),
     '<g transform="translate('+(cx+74)+' 342)"><rect x="-3" y="60" width="6" height="46" fill="#33403c"/><rect x="-13" y="0" width="26" height="66" rx="9" fill="#1d2925"/>'+
     '<circle class="lamp r" cy="13" r="8"/><circle class="lamp a" cy="33" r="8"/><circle class="lamp g" cy="53" r="8"/></g>');
-  svg($("traffic"),
+  sig.setAttribute("class","sig");sig.dataset.cx=cx;sig.dataset.s="unknown";
+  var trf=svg($("traffic"),
     '<g transform="translate('+(cx-48)+' 382)"><rect x="3" y="32" width="11" height="16" rx="3" fill="#161d1b"/><rect x="40" y="32" width="11" height="16" rx="3" fill="#161d1b"/><path d="M8 18L14 2H40L46 18Z" fill="#3b82d6"/><path d="M15 15L18 6H36L39 15Z" fill="#d9ecff"/><rect y="16" width="54" height="24" rx="7" fill="#3b82d6"/><rect x="5" y="23" width="10" height="7" rx="2" fill="#ff4b4b"/><rect x="39" y="23" width="10" height="7" rx="2" fill="#ff4b4b"/><rect x="18" y="27" width="18" height="8" rx="1" fill="#fff"/></g>'+
     '<g transform="translate('+(cx+30)+' 384)"><rect x="-5" y="34" width="10" height="24" rx="5" fill="#161d1b"/><rect x="-11" y="24" width="22" height="17" rx="6" fill="#d4472f"/><path d="M-10 28Q0 0 10 28Z" fill="#e8a317"/><circle cy="7" r="9" fill="#10231c"/><path d="M-17 21H17" stroke="#33403c" stroke-width="3"/></g>');
 });
@@ -377,11 +401,20 @@ function render(){
   var countText=st==="unknown"?"Gate khud dekh kar faisla karein":
     (num(d.countdownMin)?d.countdownMin+" min — ":"")+(d.countdownLabel||"");
   set("count",countText);
-  document.querySelectorAll("[data-st]").forEach(function(n){n.textContent=statusText});
-  document.querySelectorAll("[data-cd]").forEach(function(n){n.textContent=countText});
-
-  var angle={open:-82,warn:-42,closed:0,unknown:-42}[st];
-  arms.forEach(function(a){a.style.transform="rotate("+angle+"deg)"});
+  var phataks=(d&&Array.isArray(d.phataks))?d.phataks:[];
+  var byId={};phataks.forEach(function(x){byId[x.id]=x});
+  [["kachari",300],["doosra",500]].forEach(function(pair){
+    var ph=byId[pair[0]],cx=pair[1];
+    var pst=expired||!ph?"unknown":stateOf(ph.status);
+    var card=$("card-"+pair[0]);
+    if(card){card.dataset.s=pst;
+      card.querySelector("[data-st]").textContent=expired?"STATUS MALOOM NAHI":ph?ph.status:statusText;
+      card.querySelector("[data-cd]").textContent=expired?"Gate khud dekhein":ph?((num(ph.countdownMin)?ph.countdownMin+" min — ":"")+(ph.countdownLabel||"")):countText;
+    }
+    var angle={open:-82,warn:-42,closed:0,unknown:-42}[pst];
+    armsByCx[cx].forEach(function(a){a.style.transform="rotate("+angle+"deg)"});
+    document.querySelectorAll('.sig[data-cx="'+cx+'"],.traffic[data-cx="'+cx+'"]').forEach(function(n){n.dataset.s=pst});
+  });
 
   var alert=$("alert");
   alert.hidden=!(failed||oldFeed);
@@ -401,7 +434,7 @@ function render(){
   var live=!failed&&d.source==="live"&&t&&t.speedSource==="live-gps";
   ["badge","badge2"].forEach(function(id){
     var b=$(id);
-    b.textContent=failed?"OFFLINE":live?"● LIVE GPS":"ESTIMATE";
+    b.textContent=failed?"OFFLINE":(t&&t.gpsStale)?"GPS PURANA — station time":live?"● LIVE GPS":"ESTIMATE";
     b.className="badge "+(failed?"":live?"live":"est");
   });
 
@@ -428,6 +461,7 @@ function render(){
     motion.speed=expired?0:num(t.speedKmh)?t.speedKmh:25;
     var stopped=t.speedKmh===0,far=num(t.distanceKm)?t.distanceKm+" km door":"";
     setBubble(expired?"Purana data":
+      t.atStation?"Train station par hai":
       t.inSection?(stopped?"Phatak par ruki hui hai":"Phatak se guzar rahi hai"):
       (far?far+" — ":"")+(stopped?"ruki hui hai":"aa rahi hai"));
   }else{
@@ -454,7 +488,14 @@ function renderFeatures(d,st){
   var t=d&&d.train, cd=d&&num(d.countdownMin)?d.countdownMin:null;
   cdBase=(st!=="unknown"&&cd!=null)?{sec:cd*60,label:d.countdownLabel||"",at:Date.now()}:null;
   var title,text;
-  if(st==="unknown"||!t){title="⚠️ Gate dekh kar faisla karein";text="Live data pakka nahi hai. Phatak par pohanch kar gate aur signal khud dekhein."}
+  var phs=(d&&Array.isArray(d.phataks))?d.phataks:[];
+  var openPh=phs.filter(function(x){return x.status==="KHULA HAI"});
+  var closedPh=phs.filter(function(x){return x.status==="BAND HAI"});
+  if(st!=="unknown"&&openPh.length===1&&closedPh.length===1){
+    title="✅ "+openPh[0].name.toUpperCase()+" SE NIKAL JAYEIN";
+    text=closedPh[0].name+" band hai (train station par hai, andaaza), lekin "+openPh[0].name+" khula hai. Wahan se niklein, gate aur signal dekh kar.";
+  }
+  else if(st==="unknown"||!t){title="⚠️ Gate dekh kar faisla karein";text="Live data pakka nahi hai. Phatak par pohanch kar gate aur signal khud dekhein."}
   else if(st==="closed"){
     if(cd!=null&&cd<=5){title="✋ RUKNA BEHTAR HAI";text="Gate takreeban "+cd+" min mein khulne wala hai (andaaza). Overpass ka chakkar lamba parega."}
     else{title="🌉 OVERPASS WALA PULL BEHTAR HAI";text="Gate band hai aur khulne mein takreeban "+(cd==null?"kuch":cd)+" min lag sakte hain. Jaldi hai to overpass wala pull le lein."}
@@ -524,18 +565,65 @@ function load(){
     .then(function(){clearTimeout(timer);busy=false;render()});
 }
 
-/* ---------- feedback ---------- */
+/* ---------- feedback: per-phatak actual + photo, share from phone ---------- */
+var fbActual={},fbVerdict=null,fbPhotoFile=null;
+document.querySelectorAll("[data-actual]").forEach(function(btn){
+  btn.addEventListener("click",function(){
+    var parts=btn.dataset.actual.split(":");
+    fbActual[parts[0]]=parts[1];
+    document.querySelectorAll('[data-actual^="'+parts[0]+':"]').forEach(function(b){b.classList.toggle("sel",b===btn)});
+    $("copied").textContent="Select ho gaya. Ab Sahi/Galat aur photo ke saath share karein.";
+  });
+});
 document.querySelectorAll("[data-fb]").forEach(function(btn){
   btn.addEventListener("click",function(){
-    var d=data||{},t=d.train||{};
-    var verdict=btn.dataset.fb==="Sahi tha"?"SAHI THA":"GALAT THA";
-    var text="Phatak feedback: "+verdict+" | Time: "+new Date().toLocaleTimeString("en-US",{timeZone:"Asia/Karachi"})+" PKT | Website status: "+$("status").textContent+" | Train: "+(d.train?tName(d.train):"—")+" ETA "+val(t.etaLiaquatpur)+" gate "+val(t.gateClose)+"-"+val(t.gateOpen)+" | Distance: "+val(t.distanceKm)+" km | Speed: "+val(t.speedKmh)+" km/h | Source: "+val(d.source)+(failed?" (offline)":"");
-    var box=$("msg");box.value=text;box.hidden=false;
-    function done(ok){$("copied").textContent=ok?"Message copy ho gaya. WhatsApp par paste karein.":"Neeche se message select karke copy karein."}
-    function fallback(){box.focus();box.select();var ok=false;try{ok=document.execCommand("copy")}catch(e){}done(ok)}
-    if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(text).then(function(){done(true)},fallback);
-    else fallback();
+    fbVerdict=btn.dataset.fb;
+    document.querySelectorAll("[data-fb]").forEach(function(b){b.classList.toggle("sel",b===btn)});
   });
+});
+$("fbPhoto").addEventListener("change",function(){
+  var f=this.files&&this.files[0];fbPhotoFile=f||null;
+  var img=$("fbPreview");
+  if(f){img.src=URL.createObjectURL(f);img.hidden=false;$("copied").textContent="Photo lag gayi. Share dabane par hi jayegi."}
+  else{img.hidden=true;img.removeAttribute("src")}
+});
+$("fbRemovePhoto").addEventListener("click",function(){
+  fbPhotoFile=null;$("fbPhoto").value="";var img=$("fbPreview");img.hidden=true;img.removeAttribute("src");
+  $("copied").textContent="Photo hata di.";
+});
+function fbText(){
+  var d=data||{},t=d.train||{};
+  var phs=(Array.isArray(d.phataks)?d.phataks:[]).map(function(x){return x.name+": website "+x.status}).join(" | ");
+  var actual="Kachari asal: "+(fbActual.kachari||"nahi bataya")+" | Doosra asal: "+(fbActual.doosra||"nahi bataya");
+  return "Phatak feedback: "+(fbVerdict?fbVerdict.toUpperCase():"—")+
+    " | Time: "+new Date().toLocaleTimeString("en-US",{timeZone:"Asia/Karachi"})+" PKT"+
+    " | "+actual+" | "+phs+
+    " | Website status: "+$("status").textContent+
+    " | Train: "+(d.train?tName(d.train):"—")+" ETA "+val(t.etaLiaquatpur)+" gate "+val(t.gateClose)+"-"+val(t.gateOpen)+
+    " | Distance: "+val(t.distanceKm)+" km | Speed: "+val(t.speedKmh)+" km/h | Source: "+val(d.source)+
+    (fbPhotoFile?" | Photo saath hai":" | Photo nahi")+(failed?" (offline)":"");
+}
+function fbShow(text){var box=$("msg");box.value=text;box.hidden=false}
+$("fbShare").addEventListener("click",function(){
+  var text=fbText();fbShow(text);
+  var payload={title:"Phatak feedback",text:text};
+  if(fbPhotoFile&&navigator.canShare&&navigator.canShare({files:[fbPhotoFile]}))payload.files=[fbPhotoFile];
+  if(navigator.share){
+    navigator.share(payload).then(function(){$("copied").textContent="Feedback share ho gaya."},
+      function(){$("copied").textContent="Share cancel hua. Neeche text copy karke bhej dein."});
+  }else $("copied").textContent="Is browser mein share nahi hai. WhatsApp ya copy wala button use karein.";
+});
+$("fbWhats").addEventListener("click",function(){
+  var text=fbText();fbShow(text);
+  window.open("https://wa.me/?text="+encodeURIComponent(text),"_blank");
+  $("copied").textContent=fbPhotoFile?"WhatsApp khul gaya, text jayega. Photo wahan attach kar dein (browser photo khud nahi bhej sakta).":"WhatsApp khul gaya.";
+});
+$("fbCopy").addEventListener("click",function(){
+  var text=fbText();fbShow(text);
+  function done(ok){$("copied").textContent=ok?"Feedback copy ho gaya. WhatsApp par paste karein.":"Neeche se text select karke copy karein."}
+  function fallback(){var box=$("msg");box.focus();box.select();var ok=false;try{ok=document.execCommand("copy")}catch(e){}done(ok)}
+  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(text).then(function(){done(true)},fallback);
+  else fallback();
 });
 
 buildTrain(false);

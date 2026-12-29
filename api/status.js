@@ -30,6 +30,18 @@ const BROWSER_HEADERS = {
 const GATE_CLOSE_BEFORE_MIN = 7;
 const GATE_OPEN_AFTER_MIN = 5;
 const TYPICAL_DELAY_MIN = 112;
+// Station is BETWEEN the two phataks (Salman, 29 Dec 2026): train enters
+// through one, stops at station, rear phatak opens, front stays closed,
+// then train passes front phatak and it opens ~2 min later.
+// ASSUMPTION to confirm with Salman: Kachari Road = north (Multan/
+// Bahawalpur) side, scene left; Doosra = south (Khanpur/Rohri) side.
+// Swap the side values here if wrong - one-line fix.
+const PHATAKS = [
+  { id: 'kachari', name: 'Kachari Road Wala Phatak', side: 'north' },
+  { id: 'doosra', name: 'Doosra Phatak', side: 'south' },
+];
+const STATION_ZONE_KM = 3;   // GPS this close = train at station/phatak
+const NEAR_ZONE_KM = 8;      // just passed: front gate may still be closed
 
 // Stations north -> south through Liaquatpur, with rough running minutes
 // between that station and Liaquatpur (used for through/freight trains).
@@ -236,6 +248,31 @@ function etaAtLiaquatpur(train, now) {
     base = { inMin: rel(hmToMin(sched.arr) + train.delayMin, now), method: 'live-delay' };
   }
 
+  // Station occupancy (29 Dec 2026 miss): Fareed 38DN was stopped AT
+  // Liaquatpur station while metro GPS was frozen 22.4 km away and the
+  // site said BAND HONE WALA. Metro station ETA said 7:29 PM (arrived),
+  // GPS maths overrode it. Rules now: current station = Liaquatpur, or
+  // next station = Liaquatpur with ETA imminent/past, or GPS within
+  // station zone => train is at the station, headline BAND, never
+  // dropped as 'passed', whatever frozen GPS says.
+  const g0 = gpsSide(train);
+  if (curIdx === LIAQ_IDX) {
+    return { inMin: 0, method: 'live-station', inSection: true, atStation: true };
+  }
+  if (idx === LIAQ_IDX && train.etaNextMin != null) {
+    const relEta = rel(train.etaNextMin, now);
+    if (relEta <= 7 && relEta >= -25) {
+      return { inMin: Math.max(-5, relEta), method: 'live-station', inSection: true, atStation: true };
+    }
+  }
+  if (g0 && g0.dist <= STATION_ZONE_KM) {
+    const spd0 = train.speedKmh;
+    const approaching0 = train.dir === 'DN' ? g0.northSide : !g0.northSide;
+    const mins0 = (spd0 != null && spd0 >= 15)
+      ? g0.dist * 1.1 / Math.min(110, Math.max(25, spd0)) * 60 : 0;
+    return { inMin: approaching0 ? mins0 : -mins0, method: 'live-station', inSection: true, atStation: true };
+  }
+
   // GPS correction: real distance/speed overrides station maths whenever
   // they disagree. A train cannot arrive sooner than distance/speed, and
   // one already on the far side has passed, whatever stale station
@@ -250,8 +287,13 @@ function etaAtLiaquatpur(train, now) {
       ? Math.min(110, Math.max(25, spd)) : typical;
     // Straight-line GPS km -> rail km is a little more (~10%).
     const gpsMin = g.dist * 1.1 / effSpeed * 60;
-    if (!approaching && g.dist > 3) {
-      // Already passed Liaquatpur.
+    if (!approaching && g.dist > STATION_ZONE_KM) {
+      // Already passed Liaquatpur. Just passed (<=8 km, moving): front
+      // phatak may still be closed for the tail, keep it. Far passed or
+      // parked beyond: drop.
+      if (g.dist <= NEAR_ZONE_KM && spd != null && spd >= 15) {
+        return { inMin: -Math.max(1, gpsMin), method: 'live-gps', inSection: true, atStation: false };
+      }
       const passedMin = -Math.max(1, gpsMin);
       return passedMin < -30 ? null
         : { inMin: passedMin, method: 'live-gps', inSection: false };
@@ -376,7 +418,7 @@ async function fetchMetroTrains(now) {
     .map(s => ({ s, relArr: rel(hmToMin(s.arr), now) }))
     .filter(x => x.relArr > -420 && x.relArr < 540)
     .sort((a, b) => Math.abs(a.relArr + 60) - Math.abs(b.relArr + 60))
-    .slice(0, 4);
+    .slice(0, 6);
   if (!wanted.length) throw new Error('metro: no Liaquatpur trains running');
   const fetchPage = async (path, meta) => {
     try {
@@ -389,10 +431,33 @@ async function fetchMetroTrains(now) {
   };
   const pages = await Promise.all(wanted.map(({ s }) => fetchPage(byNumber[s.no], s)));
 
-  // Freight + through-train scan in rotation (see extraTrainMeta note).
+  // ALL mainline passenger trains (id<=48, Karachi-Lahore/Peshawar line
+  // through Liaquatpur) checked, not only scheduled/through rotation:
+  // 29 Dec 2026 station train was missed by rotation + frozen GPS.
+  // Far trains rechecked every 5 min, near trains every minute, so
+  // upstream load stays gentle after the first sweep.
   const scheduledNos = new Set(SCHEDULED.map(s => s.no));
+  const passengerCards = cards.filter(c => c.id <= 48 &&
+    !scheduledNos.has(c.id + (c.id % 2 === 1 ? 'UP' : 'DN')));
+  const passengerJobs = passengerCards.filter(c => {
+    const v = extraCache.get(c.path);
+    return !v || v.near || Date.now() - v.at > 5 * 60000;
+  }).map(c => ({ path: c.path, meta: extraTrainMeta(c) }));
+  const passengerFresh = await Promise.all(passengerJobs.map(async j => {
+    const t = await fetchPage(j.path, j.meta);
+    if (t) {
+      const eta = etaAtLiaquatpur(t, now);
+      const g = gpsSide(t);
+      extraCache.set(j.path, { train: t, at: Date.now(),
+        near: !!((eta && eta.inMin < 180) || (g && g.dist < 150)) });
+    }
+    return t;
+  }));
+  const passengerCached = passengerCards
+    .map(c => extraCache.get(c.path)).filter(Boolean).map(v => v.train);
+  // Freight scan in rotation (see extraTrainMeta note).
   const pool = cards.filter(c =>
-    ((c.id >= 300 && c.id < 500) || THROUGH_IDS.includes(c.id)) &&
+    (c.id >= 300 && c.id < 500) &&
     !scheduledNos.has(c.id + (c.id % 2 === 1 ? 'UP' : 'DN')));
   const BATCH = 6;
   const batches = Math.max(1, Math.ceil(pool.length / BATCH));
@@ -420,8 +485,10 @@ async function fetchMetroTrains(now) {
   for (const [p, v] of extraCache) {
     if (Date.now() - v.at > 12 * 60000) extraCache.delete(p);
   }
-  const extraTrains = [...extraCache.values()].map(v => v.train);
-  const trains = [...pages.filter(Boolean), ...extraTrains];
+  const freightPaths = new Set(pool.map(c => c.path));
+  const extraTrains = [...extraCache.entries()]
+    .filter(([path]) => freightPaths.has(path)).map(([, v]) => v.train);
+  const trains = [...pages.filter(Boolean), ...passengerCached, ...extraTrains];
   if (!trains.length) throw new Error('metro: live pages unparsable');
   const ages = trains.map(x => x.ageMin).filter(a => a != null);
   const ageMin = ages.length ? Math.min(...ages) : 999;
@@ -429,7 +496,7 @@ async function fetchMetroTrains(now) {
   return {
     trains, ageMin,
     feedSource: 'Pakistan Live Trains (trains.metro-status.com)',
-    freightScan: { pool: pool.length, batch: batch.length, remembered: extraTrains.length },
+    freightScan: { pool: pool.length, batch: batch.length, remembered: extraTrains.length, passengerChecked: passengerCached.length },
   };
 }
 async function fetchPakTrainLive() {
@@ -483,16 +550,89 @@ function buildStatus(candidates, now, source) {
     delayMin: c.delayMin, nextStation: c.nextStation,
     currentStation: c.currentStation || null,
     freight: !!c.freight,
+    atStation: !!c.atStation,
+    gpsStale: !!c.gpsStale || (!!c.atStation && c.lat != null && gpsSide(c) && gpsSide(c).dist > 8),
+    stopping: SCHEDULED.some(x => x.no === c.number),
     inSection: c.inSection != null ? !!c.inSection : c.method === 'live-section',
     updatedAt: c.updatedAt, method: c.method,
     ...positionInfo(c),
   });
+  const upcoming = sorted.slice(0, 6).map(decorate);
   return {
     status, source,
     countdownMin, countdownLabel,
     train: decorate(headlineTrain),
-    upcoming: sorted.slice(0, 6).map(decorate),
+    upcoming,
+    phataks: computePhataks(upcoming, now),
   };
+}
+
+// ---- Per-phatak status (station between the two phataks) ----
+// Entry phatak closes first (~7 min before station ETA), exit phatak
+// closes as train nears station (~2 min before). Stopped at station:
+// rear (entry) KHULA, front (exit) BAND. Departing: front BAND until
+// tail clears (~2 min after passing), rear KHULA. Through train:
+// entry BAND -> both BAND briefly -> entry opens -> exit opens.
+function computePhataks(trains, now) {
+  const rank = { 'BAND HAI': 3, 'BAND HONE WALA HAI': 2, 'KHULA HAI': 1 };
+  return PHATAKS.map(ph => {
+    let best = null;
+    for (const t of trains || []) {
+      if (!t || t.inMin == null || t.inMin < -30 || t.inMin >= 720) continue;
+      const entrySide = t.dir === 'UP' ? 'south' : 'north';
+      const isEntry = ph.side === entrySide;
+      const stopping = t.stopping || SCHEDULED.some(x => x.no === t.number);
+      let closeAt = isEntry ? t.inMin - GATE_CLOSE_BEFORE_MIN : t.inMin - 2;
+      let openAt = isEntry ? t.inMin + 2 : t.inMin + (stopping ? 7 : 4);
+      let status, countdownMin, label;
+      const atStation = t.atStation || (t.distanceKm != null && t.distanceKm <= STATION_ZONE_KM);
+      const passedFar = t.distanceKm != null && t.distanceKm > 3.5 &&
+        t.signedKm != null && (t.dir === 'UP' ? t.signedKm < -3.5 : t.signedKm > 3.5);
+      if (atStation) {
+        if (isEntry) {
+          status = 'KHULA HAI'; countdownMin = null; label = 'train station par hai, ye phatak khula hai (andaaza)';
+          closeAt = null; openAt = null;
+        } else {
+          status = 'BAND HAI';
+          countdownMin = Math.max(2, Math.round(openAt));
+          label = 'phatak khulnay mein (andaaza)';
+        }
+      } else if (passedFar) {
+        continue; // tail long clear, this train no longer closes either gate
+      } else if (closeAt <= 0 && openAt >= 0 &&
+          (t.distanceKm == null || t.distanceKm <= 12 || t.inSection)) {
+        status = 'BAND HAI'; countdownMin = Math.max(0, Math.round(openAt));
+        label = 'phatak khulnay mein (andaaza)';
+      } else if (closeAt > 0 && closeAt <= 20) {
+        status = 'BAND HONE WALA HAI'; countdownMin = Math.round(closeAt);
+        label = 'phatak band honay mein';
+      } else if (closeAt <= 0) {
+        // Gate-close time reached but train physically far (stale GPS):
+        // warn, never false BAND.
+        status = 'BAND HONE WALA HAI'; countdownMin = 0;
+        label = 'phatak band honay mein';
+      } else {
+        status = 'KHULA HAI'; countdownMin = Math.round(closeAt);
+        label = 'phatak band honay mein';
+      }
+      const cand = {
+        id: ph.id, name: ph.name, side: ph.side, status,
+        countdownMin, countdownLabel: label,
+        gateClose: closeAt == null ? null : fmt(now + closeAt),
+        gateOpen: openAt == null ? null : fmt(now + openAt),
+        trainNumber: t.number, trainName: t.name,
+        role: isEntry ? 'entry' : 'exit',
+      };
+      if (!best || rank[cand.status] > rank[best.status] ||
+          (rank[cand.status] === rank[best.status] &&
+           (cand.countdownMin ?? 999) < (best.countdownMin ?? 999))) best = cand;
+    }
+    return best || {
+      id: ph.id, name: ph.name, side: ph.side, status: 'KHULA HAI',
+      countdownMin: null, countdownLabel: null, gateClose: null,
+      gateOpen: null, trainNumber: null, trainName: null, role: null,
+    };
+  });
 }
 
 // ---- Final consistency guard (added 29 Dec 2026, Salman's order: ----
@@ -509,14 +649,17 @@ function consistencyGuard(body, now) {
   const sanitize = t => {
     if (!t) return t;
     // ETA must be physically possible for GPS distance/speed.
-    if (t.speedSource === 'live-gps' && t.distanceKm != null &&
+    if (!t.atStation && t.speedSource === 'live-gps' && t.distanceKm != null &&
         t.speedKmh != null && t.speedKmh >= 15 && approaching(t)) {
       const gpsMin = t.distanceKm * 1.1 / Math.min(110, Math.max(25, t.speedKmh)) * 60;
       if (t.inMin < gpsMin - 10) t.inMin = Math.round(gpsMin);
       else if (t.inMin > gpsMin + 45) t.inMin = Math.round(gpsMin + 10);
     }
-    // inSection only when genuinely at the crossing.
-    if (t.distanceKm != null && t.distanceKm > 8) t.inSection = false;
+    // inSection only when genuinely at the crossing (station-ETA
+    // occupancy with frozen GPS is the exception: train is there,
+    // GPS position is stale).
+    if (t.atStation && t.distanceKm != null && t.distanceKm > 8) t.gpsStale = true;
+    if (!t.atStation && t.distanceKm != null && t.distanceKm > 8) t.inSection = false;
     // Side wording follows signed GPS position.
     if (t.speedSource === 'live-gps' && t.signedKm != null) {
       t.fromSide = t.signedKm < 0
@@ -533,7 +676,8 @@ function consistencyGuard(body, now) {
   const seen = new Set();
   body.upcoming = (body.upcoming || []).map(sanitize).filter(t => {
     if (!t || t.inMin < -30 || t.inMin >= 720) return false;
-    if (t.speedSource === 'live-gps' && t.distanceKm > 3 && !approaching(t)) return false;
+    if (!t.atStation && !(t.inSection && t.distanceKm <= 8) &&
+        t.speedSource === 'live-gps' && t.distanceKm > 3 && !approaching(t)) return false;
     if (seen.has(t.number)) return false;
     seen.add(t.number);
     return true;
@@ -574,6 +718,22 @@ function consistencyGuard(body, now) {
     body.countdownMin = null;
     body.countdownLabel = null;
   }
+  // Per-phatak headline: worst phatak wins; one open + one closed is a
+  // real state (station between them), not a contradiction.
+  body.phataks = computePhataks(body.upcoming, now);
+  if (body.upcoming.length) {
+    const rank = { 'BAND HAI': 3, 'BAND HONE WALA HAI': 2, 'KHULA HAI': 1 };
+    const worst = [...body.phataks].sort((a, b) =>
+      rank[b.status] - rank[a.status] ||
+      (a.countdownMin ?? 999) - (b.countdownMin ?? 999))[0];
+    const worstTrain = body.upcoming.find(t => t.number === worst.trainNumber);
+    if (worstTrain) {
+      body.status = worst.status;
+      body.train = worstTrain;
+      body.countdownMin = worst.countdownMin;
+      body.countdownLabel = worst.countdownLabel;
+    }
+  }
   // Stale data is never labelled live.
   if (body.source === 'live' && body.feedAgeMin != null && body.feedAgeMin > 20) {
     body.source = 'fallback-estimate';
@@ -584,6 +744,20 @@ function consistencyGuard(body, now) {
 }
 
 let cache = { at: 0, body: null };
+const gpsTrack = new Map(); // number -> {lat, lon, since}
+function annotateGpsStaleness(trains) {
+  // Frozen GPS (same coords, speed >15, >3 min) is not fresh live data:
+  // flag it so UI labels it purana and station ETA can win.
+  for (const t of trains) {
+    if (t.lat == null || t.lon == null) continue;
+    const prev = gpsTrack.get(t.number);
+    if (prev && prev.lat === t.lat && prev.lon === t.lon) {
+      if (Date.now() - prev.since > 3 * 60000 && (t.speedKmh || 0) >= 15) t.gpsStale = true;
+    } else {
+      gpsTrack.set(t.number, { lat: t.lat, lon: t.lon, since: Date.now() });
+    }
+  }
+}
 
 module.exports = async (req, res) => {
   const now = pktNowMinutes();
@@ -599,10 +773,11 @@ module.exports = async (req, res) => {
       feedErr = e1.message;
       feed = await fetchMetroTrains(now); // throws if this also fails
     }
+    annotateGpsStaleness(feed.trains);
     const candidates = [];
     for (const t of feed.trains) {
       const eta = etaAtLiaquatpur(t, now);
-      if (eta) candidates.push({ ...t, inMin: eta.inMin, method: eta.method, inSection: eta.inSection });
+      if (eta) candidates.push({ ...t, inMin: eta.inMin, method: eta.method, inSection: eta.inSection, atStation: !!eta.atStation });
     }
     if (!candidates.length) throw new Error('live feed ok but no Liaquatpur trains in window');
     body = {
@@ -613,12 +788,12 @@ module.exports = async (req, res) => {
       liveTrainsInFeed: feed.trains.length,
       freightScan: feed.freightScan || null,
       serverTimePKT: fmt(now),
-      note: 'Live GPS based via ' + feed.feedSource + '. Gate has no sensor: close/open times are calculated (close 7 min before train, open 5 min after). Freight and through trains are scanned in rotation, so a freight train can still be missed for a few minutes.',
+      note: 'Live GPS based via ' + feed.feedSource + '. Gate has no sensor: close/open times are calculated (close 7 min before train, open 5 min after). All mainline passenger trains are checked; freight is scanned in rotation, so a freight train can still be missed for a few minutes. Station dono phatakon ke darmiyan hai: ek khula, ek band ho sakta hai.',
     };
   } catch (e) {
     // Fallback: timetable + typical delay, clearly labelled.
     const candidates = SCHEDULED.filter(s => !s.freight).map(s => ({
-      name: s.name, number: s.no, delayMin: TYPICAL_DELAY_MIN,
+      name: s.name, number: s.no, dir: s.dir, delayMin: TYPICAL_DELAY_MIN,
       nextStation: null, updatedAt: null, method: 'timetable-estimate',
       inMin: rel(hmToMin(s.arr) + TYPICAL_DELAY_MIN, now),
     })).filter(c => c.inMin > -30);
@@ -637,4 +812,4 @@ module.exports = async (req, res) => {
 };
 
 // Exposed for local tests only; Vercel uses the default handler above.
-module.exports._test = { etaAtLiaquatpur, buildStatus, extraTrainMeta, parseMetroTrainPage, positionInfo, haversineKm, consistencyGuard, LINE };
+module.exports._test = { etaAtLiaquatpur, buildStatus, extraTrainMeta, parseMetroTrainPage, positionInfo, haversineKm, consistencyGuard, computePhataks, PHATAKS, LINE };
