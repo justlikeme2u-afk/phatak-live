@@ -155,22 +155,35 @@ function haversineKm(aLat, aLon, bLat, bLon) {
 // Fareed 37UP speed 103). PakTrainLive cards show 0 km/h for every train,
 // so there we estimate from time-to-Liaquatpur x typical average speed and
 // label it andaaza. Never present an estimate as live.
+function gpsSide(train) {
+  // Signed position along the line from real GPS: - = north (Multan side),
+  // + = south (Rohri side), regardless of travel direction. A train whose
+  // GPS is already on the far side has passed Liaquatpur (29 Dec 2026:
+  // 313UP GPS was 73.5 km north while stale station data said Khanpur).
+  if (train.lat == null || train.lon == null) return null;
+  const liaq = LINE[LIAQ_IDX], north = LINE[LIAQ_IDX - 1];
+  const dist = haversineKm(train.lat, train.lon, liaq.lat, liaq.lon);
+  const dot = (train.lat - liaq.lat) * (north.lat - liaq.lat) +
+              (train.lon - liaq.lon) * (north.lon - liaq.lon);
+  return { dist, northSide: dot >= 0, signedKm: dot >= 0 ? -dist : dist };
+}
 function positionInfo(c) {
   const liaq = LINE[LIAQ_IDX];
-  const fromSide = c.dir === 'DN'
+  let fromSide = c.dir === 'DN'
     ? 'Multan / Bahawalpur side se aa rahi hai'
     : 'Rohri / Rahim Yar Khan side se aa rahi hai';
   if (c.lat != null && c.lon != null) {
-    const dist = haversineKm(c.lat, c.lon, liaq.lat, liaq.lon);
-    // Which side of Liaquatpur along the line: project on Liaq->Dera Nawab.
-    const north = LINE[LIAQ_IDX - 1];
-    const dot = (c.lat - liaq.lat) * (north.lat - liaq.lat) +
-                (c.lon - liaq.lon) * (north.lon - liaq.lon);
+    const g = gpsSide(c);
+    const dist = g.dist;
+    // Side wording follows where the train physically is, not its direction.
+    fromSide = g.northSide
+      ? 'Multan / Bahawalpur side se aa rahi hai'
+      : 'Rohri / Rahim Yar Khan side se aa rahi hai';
     return {
       distanceKm: Math.round(dist * 10) / 10,
       speedKmh: c.speedKmh != null ? Math.round(c.speedKmh) : null,
       speedSource: 'live-gps',
-      signedKm: Math.round((dot >= 0 ? -dist : dist) * 10) / 10, // - = north side
+      signedKm: Math.round(g.signedKm * 10) / 10, // - = north side
       fromSide,
       nearestStation: LINE.reduce((best, st) => {
         const d = haversineKm(c.lat, c.lon, st.lat, st.lon);
@@ -194,47 +207,77 @@ function etaAtLiaquatpur(train, now) {
   const sched = SCHEDULED.find(s => s.no === train.number);
   const idx = lineIndex(train.nextStation);
   const curIdx = lineIndex(train.currentStation);
+  const straddle = curIdx >= 0 && idx >= 0 &&
+    ((curIdx < LIAQ_IDX && idx > LIAQ_IDX) ||
+     (curIdx > LIAQ_IDX && idx < LIAQ_IDX));
 
-  // Section-straddle method (freight trains often report only the last
-  // station despatched from and the next booked stop, e.g. Samasata Jn ->
-  // Khanpur Jn, with Liaquatpur in between): the train is in the
-  // Liaquatpur section right now, so the gate may already be closed even
-  // if the next-station ETA maths says it passed. Report "now".
-  if (curIdx >= 0 && idx >= 0 &&
-      ((curIdx < LIAQ_IDX && idx > LIAQ_IDX) ||
-       (curIdx > LIAQ_IDX && idx < LIAQ_IDX))) {
-    let inMin = 0;
+  let base = null;
+  if (straddle) {
+    // Freight often reports only last despatched + next booked stop, e.g.
+    // Khanpur Jn -> Samasata Jn with Liaquatpur between. That section is
+    // ~100 km long, so straddle alone does NOT mean "at the phatak now"
+    // (29 Dec 2026 false BAND HAI: 315UP 23.7 km away at 63 km/h).
+    // Next station is beyond Liaquatpur, so ETA = next ETA - segment.
     if (train.etaNextMin != null) {
-      const eta = train.dir === 'DN'
-        ? train.etaNextMin - LINE[idx].seg
-        : train.etaNextMin + LINE[idx].seg;
-      inMin = Math.max(0, rel(eta, now));
+      base = { inMin: rel(train.etaNextMin - LINE[idx].seg, now), method: 'live-section' };
+    } else {
+      base = { inMin: 0, method: 'live-section' };
     }
-    return { inMin, method: 'live-section' };
-  }
-
-  // Neighbour-station method (works for freight + through trains too):
-  // next station is on our line segment, so ETA = next ETA +/- segment.
-  if (idx >= 0 && train.etaNextMin != null) {
+  } else if (idx >= 0 && train.etaNextMin != null) {
     const seg = LINE[idx].seg;
     const before = train.dir === 'DN' ? idx < LIAQ_IDX : idx > LIAQ_IDX;
     const atLiaq = idx === LIAQ_IDX;
     const eta = atLiaq ? train.etaNextMin
       : before ? train.etaNextMin + seg
       : train.etaNextMin - seg; // already passed Liaquatpur
-    const d = rel(eta, now);
-    if (d < -30) return null; // passed a while ago
-    return { inMin: d, method: atLiaq ? 'live-next-station' : 'live-segment' };
+    base = { inMin: rel(eta, now), method: atLiaq ? 'live-next-station' : 'live-segment' };
+  } else if (sched && train.delayMin != null &&
+      train.delayMin > -60 && train.delayMin < 900) {
+    base = { inMin: rel(hmToMin(sched.arr) + train.delayMin, now), method: 'live-delay' };
   }
 
-  // Scheduled train farther away: scheduled arrival + live delay.
-  if (sched && train.delayMin != null &&
-      train.delayMin > -60 && train.delayMin < 900) {
-    const d = rel(hmToMin(sched.arr) + train.delayMin, now);
-    if (d < -45) return null; // already passed today
-    return { inMin: d, method: 'live-delay' };
+  // GPS correction: real distance/speed overrides station maths whenever
+  // they disagree. A train cannot arrive sooner than distance/speed, and
+  // one already on the far side has passed, whatever stale station
+  // fields say.
+  const g = gpsSide(train);
+  if (g) {
+    const approaching = train.dir === 'DN' ? g.northSide : !g.northSide;
+    const freight = train.freight || parseInt(train.number) >= 300;
+    const typical = freight ? 45 : 70;
+    const spd = train.speedKmh;
+    const effSpeed = (spd != null && spd >= 15)
+      ? Math.min(110, Math.max(25, spd)) : typical;
+    // Straight-line GPS km -> rail km is a little more (~10%).
+    const gpsMin = g.dist * 1.1 / effSpeed * 60;
+    if (!approaching && g.dist > 3) {
+      // Already passed Liaquatpur.
+      const passedMin = -Math.max(1, gpsMin);
+      return passedMin < -30 ? null
+        : { inMin: passedMin, method: 'live-gps', inSection: false };
+    }
+    const near = g.dist <= 8;
+    let inMin, method;
+    if (!base || straddle) {
+      // Section maths is too coarse; GPS distance/speed is the ETA.
+      // Stopped/slow train: typical-speed ETA is optimistic, add buffer.
+      inMin = (spd != null && spd >= 15) ? gpsMin : gpsMin + 10;
+      method = near && straddle ? 'live-section' : 'live-gps';
+    } else if (base.inMin < gpsMin - 10) {
+      inMin = gpsMin; method = 'live-gps'; // cannot beat distance/speed
+    } else if (base.inMin > gpsMin + 30) {
+      inMin = gpsMin + 10; method = 'live-gps'; // station ETA far too late
+    } else {
+      inMin = base.inMin; method = base.method;
+    }
+    if (inMin < -30) return null;
+    return { inMin, method, inSection: near && (straddle || inMin <= 7) };
   }
-  return null;
+
+  if (!base || base.inMin < -30) return null;
+  // No GPS: straddle with no next ETA keeps the cautious "now", otherwise
+  // the segment ETA stands; inSection only when that ETA is imminent.
+  return { ...base, inSection: straddle && base.inMin <= 7 };
 }
 
 
@@ -407,9 +450,16 @@ function buildStatus(candidates, now, source) {
   const sorted = candidates
     .filter(c => c.inMin > -30 && c.inMin < 720)
     .sort((a, b) => a.inMin - b.inMin);
-  const current = sorted.find(c =>
-    now + c.inMin - GATE_CLOSE_BEFORE_MIN <= now &&
-    now <= now + c.inMin + GATE_OPEN_AFTER_MIN);
+  // BAND HAI only when the train is genuinely at the gate window AND,
+  // where GPS distance is known, physically near. A far train must never
+  // headline as BAND HAI (false-band destroys trust); it warns instead
+  // via BAND HONE WALA HAI below.
+  const current = sorted.find(c => {
+    if (!(c.inMin - GATE_CLOSE_BEFORE_MIN <= 0 &&
+          c.inMin + GATE_OPEN_AFTER_MIN >= 0)) return false;
+    const g = gpsSide(c);
+    return !g || g.dist <= 12 || c.inSection;
+  });
   const next = sorted.find(c => c.inMin - GATE_CLOSE_BEFORE_MIN > 0) || null;
 
   let status = 'KHULA HAI';
@@ -432,7 +482,8 @@ function buildStatus(candidates, now, source) {
     gateOpen: fmt(now + c.inMin + GATE_OPEN_AFTER_MIN),
     delayMin: c.delayMin, nextStation: c.nextStation,
     currentStation: c.currentStation || null,
-    freight: !!c.freight, inSection: c.method === 'live-section',
+    freight: !!c.freight,
+    inSection: c.inSection != null ? !!c.inSection : c.method === 'live-section',
     updatedAt: c.updatedAt, method: c.method,
     ...positionInfo(c),
   });
@@ -463,7 +514,7 @@ module.exports = async (req, res) => {
     const candidates = [];
     for (const t of feed.trains) {
       const eta = etaAtLiaquatpur(t, now);
-      if (eta) candidates.push({ ...t, inMin: eta.inMin, method: eta.method });
+      if (eta) candidates.push({ ...t, inMin: eta.inMin, method: eta.method, inSection: eta.inSection });
     }
     if (!candidates.length) throw new Error('live feed ok but no Liaquatpur trains in window');
     body = {
