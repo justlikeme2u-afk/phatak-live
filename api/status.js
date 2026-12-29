@@ -145,6 +145,25 @@ function lineIndex(station) {
 function etaAtLiaquatpur(train, now) {
   const sched = SCHEDULED.find(s => s.no === train.number);
   const idx = lineIndex(train.nextStation);
+  const curIdx = lineIndex(train.currentStation);
+
+  // Section-straddle method (freight trains often report only the last
+  // station despatched from and the next booked stop, e.g. Samasata Jn ->
+  // Khanpur Jn, with Liaquatpur in between): the train is in the
+  // Liaquatpur section right now, so the gate may already be closed even
+  // if the next-station ETA maths says it passed. Report "now".
+  if (curIdx >= 0 && idx >= 0 &&
+      ((curIdx < LIAQ_IDX && idx > LIAQ_IDX) ||
+       (curIdx > LIAQ_IDX && idx < LIAQ_IDX))) {
+    let inMin = 0;
+    if (train.etaNextMin != null) {
+      const eta = train.dir === 'DN'
+        ? train.etaNextMin - LINE[idx].seg
+        : train.etaNextMin + LINE[idx].seg;
+      inMin = Math.max(0, rel(eta, now));
+    }
+    return { inMin, method: 'live-section' };
+  }
 
   // Neighbour-station method (works for freight + through trains too):
   // next station is on our line segment, so ETA = next ETA +/- segment.
@@ -200,11 +219,36 @@ function parseMetroTrainPage(html, sched) {
   if (!nextStation && delay == null) return null;
   return {
     name: sched.name, number: sched.no, dir: sched.dir,
+    freight: !!sched.freight,
     delayMin: delay,
+    currentStation: metric(html, 'current-station') || null,
     nextStation: nextStation || null,
     etaNextMin: etaTxt ? parseClock(etaTxt) : null,
     updatedAt: null, ageMin, live: true,
   };
+}
+
+// Through passenger trains that pass Liaquatpur without stopping (they
+// close the gate too) plus freight ids 300-499 are scanned in rotation:
+// a few live pages per minute, results remembered for 12 minutes, so the
+// whole pool is covered every few minutes without hammering the source.
+// Added 29 Dec 2026 after an unscheduled freight (ZBKH 330DN) closed the
+// gate while the site said KHULA HAI.
+const THROUGH_IDS = [5, 6, 7, 8, 9, 10, 15, 16, 27, 28, 41, 42, 45, 46];
+const extraCache = new Map(); // path -> {train, at}
+function extraTrainMeta(card) {
+  const id = card.id;
+  const dir = id % 2 === 1 ? 'UP' : 'DN';
+  const freight = id >= 300 && id < 500;
+  let name;
+  if (freight) {
+    const code = (card.search.match(/^([a-z ]+?)(?:\s*\(|\s+\d)/i) || [])[1];
+    name = 'Freight ' + (code ? code.trim().toUpperCase() : '');
+  } else {
+    name = card.search.replace(new RegExp('\\s*' + id + '(up|dn)\\b.*$', 'i'), '')
+      .trim().replace(/\b\w/g, c => c.toUpperCase());
+  }
+  return { name: name.trim(), no: id + dir, dir, freight };
 }
 async function fetchMetroTrains(now) {
   const r = await fetch(METRO_HOME + '/', {
@@ -212,14 +256,21 @@ async function fetchMetroTrains(now) {
   });
   if (!r.ok) throw new Error('metro HTTP ' + r.status);
   const home = await r.text();
-  // Map train number -> live page path from the running-trains list.
+  // Map train number -> live page path from the running-trains list, and
+  // collect every running card (id + search text) for the freight scan.
   const byNumber = {};
-  const cardRe = /href="(\/live\/[^"]+\/)"[^>]*data-status="[^"]+"/g;
+  const cards = [];
+  const seenPath = new Set();
+  const cardRe = /href="(\/live\/[^"]+\/)"[^>]*data-status="running"[^>]*data-pakrail-id="(\d+)"[^>]*data-search="([^"]*)"/g;
   let m;
   while ((m = cardRe.exec(home))) {
     const seg = home.slice(m.index, m.index + 1800);
     const num = seg.match(/font-mono[^>]*>([^<]+)<\/span>/);
     if (num) byNumber[num[1].trim().toUpperCase()] = m[1];
+    if (!seenPath.has(m[1])) {
+      seenPath.add(m[1]);
+      cards.push({ path: m[1], id: +m[2], search: m[3] });
+    }
   }
   // Only fetch live pages for Liaquatpur trains in a plausible window,
   // nearest first, capped - gentle on the source, cached 60s here.
@@ -228,23 +279,61 @@ async function fetchMetroTrains(now) {
     .map(s => ({ s, relArr: rel(hmToMin(s.arr), now) }))
     .filter(x => x.relArr > -420 && x.relArr < 540)
     .sort((a, b) => Math.abs(a.relArr + 60) - Math.abs(b.relArr + 60))
-    .slice(0, 5);
+    .slice(0, 4);
   if (!wanted.length) throw new Error('metro: no Liaquatpur trains running');
-  const pages = await Promise.all(wanted.map(async ({ s }) => {
+  const fetchPage = async (path, meta) => {
     try {
-      const pr = await fetch(METRO_HOME + byNumber[s.no], {
+      const pr = await fetch(METRO_HOME + path, {
         headers: BROWSER_HEADERS, signal: AbortSignal.timeout(10000),
       });
       if (!pr.ok) return null;
-      return parseMetroTrainPage(await pr.text(), s);
+      return parseMetroTrainPage(await pr.text(), meta);
     } catch (e) { return null; }
+  };
+  const pages = await Promise.all(wanted.map(({ s }) => fetchPage(byNumber[s.no], s)));
+
+  // Freight + through-train scan in rotation (see extraTrainMeta note).
+  const scheduledNos = new Set(SCHEDULED.map(s => s.no));
+  const pool = cards.filter(c =>
+    ((c.id >= 300 && c.id < 500) || THROUGH_IDS.includes(c.id)) &&
+    !scheduledNos.has(c.id + (c.id % 2 === 1 ? 'UP' : 'DN')));
+  const BATCH = 6;
+  const batches = Math.max(1, Math.ceil(pool.length / BATCH));
+  const slot = Math.floor(Date.now() / 60000) % batches;
+  const batch = pool.slice(slot * BATCH, slot * BATCH + BATCH);
+  // Trains already known to be near Liaquatpur get rechecked every minute.
+  const nearPaths = [...extraCache.entries()]
+    .filter(([, v]) => Date.now() - v.at < 12 * 60000 && v.near)
+    .map(([p]) => p).filter(p => !batch.some(c => c.path === p));
+  const extraJobs = [
+    ...batch.map(c => ({ path: c.path, meta: extraTrainMeta(c) })),
+    ...nearPaths.map(p => {
+      const c = cards.find(x => x.path === p);
+      return c ? { path: p, meta: extraTrainMeta(c) } : null;
+    }).filter(Boolean),
+  ];
+  const extraFresh = await Promise.all(extraJobs.map(async j => {
+    const t = await fetchPage(j.path, j.meta);
+    if (t) {
+      const eta = etaAtLiaquatpur(t, now);
+      extraCache.set(j.path, { train: t, at: Date.now(), near: !!(eta && eta.inMin < 180) });
+    }
+    return t;
   }));
-  const trains = pages.filter(Boolean);
+  for (const [p, v] of extraCache) {
+    if (Date.now() - v.at > 12 * 60000) extraCache.delete(p);
+  }
+  const extraTrains = [...extraCache.values()].map(v => v.train);
+  const trains = [...pages.filter(Boolean), ...extraTrains];
   if (!trains.length) throw new Error('metro: live pages unparsable');
   const ages = trains.map(x => x.ageMin).filter(a => a != null);
   const ageMin = ages.length ? Math.min(...ages) : 999;
   if (ageMin > 20) throw new Error('metro feed stale ' + ageMin + ' min');
-  return { trains, ageMin, feedSource: 'Pakistan Live Trains (trains.metro-status.com)' };
+  return {
+    trains, ageMin,
+    feedSource: 'Pakistan Live Trains (trains.metro-status.com)',
+    freightScan: { pool: pool.length, batch: batch.length, remembered: extraTrains.length },
+  };
 }
 async function fetchPakTrainLive() {
   const r = await fetch(FEED_URL, {
@@ -288,6 +377,8 @@ function buildStatus(candidates, now, source) {
     gateClose: fmt(now + c.inMin - GATE_CLOSE_BEFORE_MIN),
     gateOpen: fmt(now + c.inMin + GATE_OPEN_AFTER_MIN),
     delayMin: c.delayMin, nextStation: c.nextStation,
+    currentStation: c.currentStation || null,
+    freight: !!c.freight, inSection: c.method === 'live-section',
     updatedAt: c.updatedAt, method: c.method,
   });
   return {
@@ -326,8 +417,9 @@ module.exports = async (req, res) => {
       feedUpdatedAt: feed.feedUpdatedAt || null,
       feedAgeMin: Math.max(0, Math.round(feed.ageMin)),
       liveTrainsInFeed: feed.trains.length,
+      freightScan: feed.freightScan || null,
       serverTimePKT: fmt(now),
-      note: 'Live GPS based via ' + feed.feedSource + '. Gate has no sensor: close/open times are calculated (close 7 min before train, open 5 min after).',
+      note: 'Live GPS based via ' + feed.feedSource + '. Gate has no sensor: close/open times are calculated (close 7 min before train, open 5 min after). Freight and through trains are scanned in rotation, so a freight train can still be missed for a few minutes.',
     };
   } catch (e) {
     // Fallback: timetable + typical delay, clearly labelled.
@@ -348,3 +440,6 @@ module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=120');
   return res.status(200).json(body);
 };
+
+// Exposed for local tests only; Vercel uses the default handler above.
+module.exports._test = { etaAtLiaquatpur, buildStatus, extraTrainMeta, parseMetroTrainPage };

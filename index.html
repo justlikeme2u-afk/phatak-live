@@ -60,6 +60,11 @@
   <h2>Next trains through Liaquatpur</h2>
   <div id="upcoming"></div>
 
+  <div class="warn" style="background:#3a2a10;border-color:#713f12;color:#fde68a"><b>Freight train note:</b>
+  Goods (freight) trains also close the phatak and they have no fixed time. This page now scans
+  freight trains too, but a freight train can still be missed for a few minutes. If the gate is
+  closed and this page says KHULA HAI, believe the gate.</div>
+
   <div class="warn"><b>Safety:</b> This is planning information only. Never cross a closed gate.
   The gate, signal and gatekeeper are final. If this page and the gate disagree, believe the gate.</div>
 
@@ -112,7 +117,10 @@ function render(data) {
   let trainHtml = '<div class="train">No train expected soon.</div>';
   if (t) {
     trainHtml = '<div class="train">Train: <b>' + t.name + ' ' + t.number + '</b>' +
+      (t.freight ? ' (goods train)' : '') +
       (t.delayMin != null ? ' &middot; ' + delayText(t.delayMin) : '') +
+      (t.inSection ? '<br><b>Train Liaquatpur section mein hai</b> (' +
+        (t.currentStation || '') + ' &rarr; ' + (t.nextStation || '') + '), gate band ho sakta hai.' : '') +
       '<br>Reaches Liaquatpur: <b>' + t.etaLiaquatpur + '</b>' +
       '<br>Gate band (andaaza): <b>' + t.gateClose + '</b> &rarr; khulay ga: <b>' + t.gateOpen + '</b>' +
       (t.nextStation ? '<br>Next station now: ' + t.nextStation : '') + '</div>';
