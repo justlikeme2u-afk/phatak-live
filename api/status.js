@@ -256,10 +256,14 @@ function etaAtLiaquatpur(train, now) {
   // station zone => train is at the station, headline BAND, never
   // dropped as 'passed', whatever frozen GPS says.
   const g0 = gpsSide(train);
-  if (curIdx === LIAQ_IDX) {
+  // Stale 'current station = Liaquatpur' must not resurrect a train GPS
+  // shows already passed far on the exit side (303UP, 20 km north).
+  const approaching0 = !g0 || (train.dir === 'DN' ? g0.northSide : !g0.northSide);
+  const stationPlausible = !g0 || g0.dist <= NEAR_ZONE_KM || approaching0;
+  if (curIdx === LIAQ_IDX && stationPlausible) {
     return { inMin: 0, method: 'live-station', inSection: true, atStation: true };
   }
-  if (idx === LIAQ_IDX && train.etaNextMin != null) {
+  if (idx === LIAQ_IDX && train.etaNextMin != null && stationPlausible) {
     const relEta = rel(train.etaNextMin, now);
     if (relEta <= 7 && relEta >= -25) {
       return { inMin: Math.max(-5, relEta), method: 'live-station', inSection: true, atStation: true };
