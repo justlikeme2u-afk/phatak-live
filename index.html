@@ -203,7 +203,7 @@ footer{margin-top:20px;font-size:.78rem;color:var(--muted);text-align:center}
 <article class="card" id="card-doosra" data-s="unknown"><h3>DOOSRA PHATAK (KOI KHAAS NAAM NAHI) — MULTAN SIDE</h3><b data-st>—</b><p data-cd>—</p></article>
 <article class="card" id="card-kachari" data-s="unknown"><h3>KACHARI ROAD WALA PHATAK — KHANPUR SIDE</h3><b data-st>—</b><p data-cd>—</p></article>
 </div>
-<p class="meta">Station dono phatakon ke darmiyan hai, is liye ek khula aur ek band ho sakta hai. Alternate route: overpass wala pull.</p>
+<p class="meta">Station dono phatakon ke darmiyan hai, fasla sirf ~1 km hai, is liye train station par ho to dono band ho sakte hain. Alternate route: overpass wala pull.</p>
 
 <h2>Agle 2 ghante — gate kab band hoga</h2>
 <div class="tl" id="timeline"><p class="meta">Loading…</p></div>
@@ -491,9 +491,10 @@ function renderFeatures(d,st){
   var phs=(d&&Array.isArray(d.phataks))?d.phataks:[];
   var openPh=phs.filter(function(x){return x.status==="KHULA HAI"});
   var closedPh=phs.filter(function(x){return x.status==="BAND HAI"});
-  if(st!=="unknown"&&openPh.length===1&&closedPh.length===1){
+  var nearTrain=t&&(t.atStation||(num(t.distanceKm)&&t.distanceKm<=12));
+  if(st!=="unknown"&&openPh.length===1&&closedPh.length===1&&!nearTrain){
     title="✅ "+openPh[0].name.toUpperCase()+" SE NIKAL JAYEIN";
-    text=closedPh[0].name+" band hai (train station par hai, andaaza), lekin "+openPh[0].name+" khula hai. Wahan se niklein, gate aur signal dekh kar.";
+    text=closedPh[0].name+" band hai, lekin "+openPh[0].name+" khula hai (andaaza). Wahan se niklein, gate aur signal dekh kar.";
   }
   else if(st==="unknown"||!t){title="⚠️ Gate dekh kar faisla karein";text="Live data pakka nahi hai. Phatak par pohanch kar gate aur signal khud dekhein."}
   else if(st==="closed"){
