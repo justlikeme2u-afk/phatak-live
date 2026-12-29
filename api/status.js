@@ -33,17 +33,20 @@ const TYPICAL_DELAY_MIN = 112;
 
 // Stations north -> south through Liaquatpur, with rough running minutes
 // between that station and Liaquatpur (used for through/freight trains).
+// Station coordinates from PakTrainLive station data, checked 29 Dec 2026.
+// Distance shown = straight-line GPS distance to Liaquatpur station
+// (rail distance is a little more); labelled andaaza on the site.
 const LINE = [
-  { name: 'Multan Cantt', seg: 175 },
-  { name: 'Lodhran Jn', seg: 130 },
-  { name: 'Bahawalpur', seg: 85 },
-  { name: 'Samasata Jn', seg: 60 },
-  { name: 'Dera Nawab Sahib', seg: 35 },
-  { name: 'Liaquatpur', seg: 0 },
-  { name: 'Khanpur Jn', seg: 40 },
-  { name: 'Rahim Yar Khan', seg: 65 },
-  { name: 'Sadiqabad', seg: 95 },
-  { name: 'Rohri Jn', seg: 150 },
+  { name: 'Multan Cantt', seg: 175, lat: 30.180694, lon: 71.446741 },
+  { name: 'Lodhran Jn', seg: 130, lat: 29.538817, lon: 71.623284 },
+  { name: 'Bahawalpur', seg: 85, lat: 29.402937, lon: 71.65158 },
+  { name: 'Samasata Jn', seg: 60, lat: 29.348668, lon: 71.547347 },
+  { name: 'Dera Nawab Sahib', seg: 35, lat: 29.152536, lon: 71.255436 },
+  { name: 'Liaquatpur', seg: 0, lat: 28.936584, lon: 70.946109 },
+  { name: 'Khanpur Jn', seg: 40, lat: 28.640073, lon: 70.649128 },
+  { name: 'Rahim Yar Khan', seg: 65, lat: 28.422481, lon: 70.30298 },
+  { name: 'Sadiqabad', seg: 95, lat: 28.30212, lon: 70.128168 },
+  { name: 'Rohri Jn', seg: 150, lat: 27.685755, lon: 68.896448 },
 ];
 const LIAQ_IDX = 5;
 const ALIASES = {
@@ -140,6 +143,51 @@ function lineIndex(station) {
   return LINE.findIndex(x => x.name === s);
 }
 
+function haversineKm(aLat, aLon, bLat, bLon) {
+  const R = 6371, p = Math.PI / 180;
+  const dLat = (bLat - aLat) * p, dLon = (bLon - aLon) * p;
+  const x = Math.sin(dLat / 2) ** 2 +
+    Math.cos(aLat * p) * Math.cos(bLat * p) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+// Distance/speed for display. Real GPS lat/lon/speed when the source gives
+// it (metro-status journey-map-train JSON, verified 29 Dec 2026: e.g.
+// Fareed 37UP speed 103). PakTrainLive cards show 0 km/h for every train,
+// so there we estimate from time-to-Liaquatpur x typical average speed and
+// label it andaaza. Never present an estimate as live.
+function positionInfo(c) {
+  const liaq = LINE[LIAQ_IDX];
+  const fromSide = c.dir === 'DN'
+    ? 'Multan / Bahawalpur side se aa rahi hai'
+    : 'Rohri / Rahim Yar Khan side se aa rahi hai';
+  if (c.lat != null && c.lon != null) {
+    const dist = haversineKm(c.lat, c.lon, liaq.lat, liaq.lon);
+    // Which side of Liaquatpur along the line: project on Liaq->Dera Nawab.
+    const north = LINE[LIAQ_IDX - 1];
+    const dot = (c.lat - liaq.lat) * (north.lat - liaq.lat) +
+                (c.lon - liaq.lon) * (north.lon - liaq.lon);
+    return {
+      distanceKm: Math.round(dist * 10) / 10,
+      speedKmh: c.speedKmh != null ? Math.round(c.speedKmh) : null,
+      speedSource: 'live-gps',
+      signedKm: Math.round((dot >= 0 ? -dist : dist) * 10) / 10, // - = north side
+      fromSide,
+      nearestStation: LINE.reduce((best, st) => {
+        const d = haversineKm(c.lat, c.lon, st.lat, st.lon);
+        return d < best.d ? { name: st.name, d } : best;
+      }, { name: null, d: 1e9 }).name,
+    };
+  }
+  const avg = (c.freight || parseInt(c.number) >= 300) ? 45 : 70;
+  const dist = Math.max(0, Math.abs(c.inMin)) / 60 * avg;
+  return {
+    distanceKm: Math.round(dist),
+    speedKmh: avg, speedSource: 'estimate',
+    signedKm: Math.round((c.dir === 'DN' ? -dist : dist)),
+    fromSide, nearestStation: c.nextStation || c.currentStation || null,
+  };
+}
+
 // Estimate minutes-from-now when this live train reaches Liaquatpur,
 // or null if it does not come through / already passed long ago.
 function etaAtLiaquatpur(train, now) {
@@ -217,7 +265,13 @@ function parseMetroTrainPage(html, sched) {
     if (am) ageMin = +am[1]; else if (ah) ageMin = +ah[1] * 60;
   }
   if (!nextStation && delay == null) return null;
+  let gps = {};
+  const gm = html.match(/id="journey-map-train"[^>]*>(\{[^<]*\})<\/script>/);
+  if (gm) { try { gps = JSON.parse(gm[1]); } catch (e) { gps = {}; } }
   return {
+    lat: typeof gps.lat === 'number' ? gps.lat : null,
+    lon: typeof gps.lon === 'number' ? gps.lon : null,
+    speedKmh: typeof gps.speed === 'number' ? gps.speed : null,
     name: sched.name, number: sched.no, dir: sched.dir,
     freight: !!sched.freight,
     delayMin: delay,
@@ -380,6 +434,7 @@ function buildStatus(candidates, now, source) {
     currentStation: c.currentStation || null,
     freight: !!c.freight, inSection: c.method === 'live-section',
     updatedAt: c.updatedAt, method: c.method,
+    ...positionInfo(c),
   });
   return {
     status, source,
@@ -442,4 +497,4 @@ module.exports = async (req, res) => {
 };
 
 // Exposed for local tests only; Vercel uses the default handler above.
-module.exports._test = { etaAtLiaquatpur, buildStatus, extraTrainMeta, parseMetroTrainPage };
+module.exports._test = { etaAtLiaquatpur, buildStatus, extraTrainMeta, parseMetroTrainPage, positionInfo, haversineKm };

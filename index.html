@@ -43,6 +43,22 @@
   footer{margin-top:22px;font-size:12.5px;color:#94a3b8;line-height:1.7}
   footer a{color:#7dd3fc}
   .err{color:#fbbf24}
+  .bigstats{display:flex;gap:10px;margin-top:14px}
+  .stat{flex:1;background:#0f172a;border:1px solid #334155;border-radius:14px;padding:12px;text-align:center}
+  .stat .num{font-size:30px;font-weight:900;color:#fff;line-height:1}
+  .stat .num small{font-size:14px;color:#94a3b8;font-weight:700}
+  .stat .lbl{font-size:11.5px;color:#94a3b8;margin-top:5px;line-height:1.4}
+  .track{position:relative;height:74px;margin:18px 4px 2px}
+  .rail{position:absolute;left:0;right:0;top:34px;height:4px;background:#475569;border-radius:2px}
+  .rail:before{content:"";position:absolute;left:0;right:0;top:-4px;height:12px;background:repeating-linear-gradient(90deg,#334155 0 3px,transparent 3px 14px)}
+  .stn{position:absolute;top:30px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#94a3b8;border:2px solid #0f172a}
+  .stn.phatak{background:#fbbf24;width:16px;height:16px;top:28px;margin-left:-8px}
+  .stn-lbl{position:absolute;top:48px;transform:translateX(-50%);font-size:10px;color:#94a3b8;white-space:nowrap;text-align:center}
+  .stn-lbl b{color:#fbbf24}
+  .trainmark{position:absolute;top:6px;transform:translateX(-50%);text-align:center;transition:left 1s}
+  .trainmark .ico{font-size:24px;line-height:1}
+  .trainmark .arr{font-size:13px;color:#4ade80;font-weight:900}
+  .fromside{font-size:13px;color:#cbd5e1;margin-top:8px;text-align:center}
 </style>
 </head>
 <body>
@@ -114,6 +130,27 @@ function render(data) {
   const badge = data.source === 'live'
     ? '<span class="badge live"><span class="live-dot"></span>LIVE GPS</span>'
     : '<span class="badge est">ESTIMATE - NOT LIVE</span>';
+  function trackHtml(t) {
+    if (!t || t.distanceKm == null) return '';
+    const SCALE = 90; // km each side
+    const pos = km => Math.max(2, Math.min(98, 50 + km / SCALE * 50));
+    const stns = [[-86,'Bahawalpur'],[-39,'Dera Nawab'],[0,'<b>Liaquatpur<br>PHATAK</b>'],[42,'Khanpur'],[85,'Rahim Yar Khan']];
+    const live = t.speedSource === 'live-gps';
+    const arrow = t.inSection || t.distanceKm < 1 ? '' :
+      (t.signedKm < 0 ? '<div class="arr">train &rarr;</div>' : '<div class="arr">&larr; train</div>');
+    return '<div class="bigstats">' +
+      '<div class="stat"><div class="num">' + t.distanceKm + ' <small>km</small></div>' +
+      '<div class="lbl">phatak se doori' + (live ? ' (GPS andaaza)' : ' (andaaza)') + '</div></div>' +
+      '<div class="stat"><div class="num">' + (t.speedKmh != null ? t.speedKmh : '--') + ' <small>km/h</small></div>' +
+      '<div class="lbl">train ki speed' + (live ? ' (live GPS)' : ' (andaaza)') +
+      (live && t.speedKmh === 0 ? '<br>ruki hui hai' : '') + '</div></div></div>' +
+      '<div class="track"><div class="rail"></div>' +
+      stns.map(([km,n]) => '<div class="stn' + (km===0?' phatak':'') + '" style="left:' + pos(km) + '%"></div>' +
+        '<div class="stn-lbl" style="left:' + pos(km) + '%">' + n + '</div>').join('') +
+      '<div class="trainmark" style="left:' + pos(t.signedKm || 0) + '%"><div class="ico">&#128646;</div>' + arrow + '</div></div>' +
+      '<div class="fromside">' + (t.inSection ? 'Train Liaquatpur section mein hai' :
+        t.fromSide + (t.nearestStation ? ' &middot; sab se qareeb station: ' + t.nearestStation : '')) + '</div>';
+  }
   let trainHtml = '<div class="train">No train expected soon.</div>';
   if (t) {
     trainHtml = '<div class="train">Train: <b>' + t.name + ' ' + t.number + '</b>' +
@@ -123,7 +160,7 @@ function render(data) {
         (t.currentStation || '') + ' &rarr; ' + (t.nextStation || '') + '), gate band ho sakta hai.' : '') +
       '<br>Reaches Liaquatpur: <b>' + t.etaLiaquatpur + '</b>' +
       '<br>Gate band (andaaza): <b>' + t.gateClose + '</b> &rarr; khulay ga: <b>' + t.gateOpen + '</b>' +
-      (t.nextStation ? '<br>Next station now: ' + t.nextStation : '') + '</div>';
+      (t.nextStation ? '<br>Next station now: ' + t.nextStation : '') + '</div>' + trackHtml(t);
   }
   const count = data.countdownMin != null
     ? '<div class="count"><span>' + data.countdownMin + ' min</span> ' + data.countdownLabel + '</div>' : '';
@@ -144,7 +181,9 @@ function render(data) {
     '<div class="row"><div><div class="t">' + u.name + ' ' + u.number + '</div>' +
     '<div class="d">Gate band ~' + u.gateClose + ' &rarr; khulay ~' + u.gateOpen +
     (u.delayMin != null ? ' &middot; ' + delayText(u.delayMin) : '') +
-    (u.nextStation ? '<br>Next station: ' + u.nextStation : '') + '</div></div>' +
+    (u.nextStation ? '<br>Next station: ' + u.nextStation : '') +
+    (u.distanceKm != null ? '<br>' + u.distanceKm + ' km door &middot; ' + u.speedKmh + ' km/h' +
+      (u.speedSource === 'live-gps' ? ' (live)' : ' (andaaza)') : '') + '</div></div>' +
     '<div class="eta">' + u.etaLiaquatpur + '<small>' +
     (u.inMin <= 0 ? 'passing now' : 'in ' + u.inMin + ' min') + '</small></div></div>'
   ).join('') || '<div class="row">No upcoming trains in feed.</div>';
@@ -181,7 +220,8 @@ function feedback(correct) {
     ' | Time: ' + pktClock() + ' PKT' +
     ' | Website status: ' + (last ? last.status : '?') +
     (t ? ' | Train: ' + t.name + ' ' + t.number + ' ETA ' + t.etaLiaquatpur +
-         ' gate ' + t.gateClose + '-' + t.gateOpen : '') +
+         ' gate ' + t.gateClose + '-' + t.gateOpen +
+         (t.distanceKm != null ? ' | ' + t.distanceKm + 'km ' + t.speedKmh + 'km/h' : '') : '') +
     ' | Source: ' + (last ? last.source : '?');
   const box = document.getElementById('fbText');
   box.style.display = 'block';
