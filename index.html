@@ -7,58 +7,77 @@
 <meta name="description" content="Live railway phatak (level crossing) status for Liaquatpur: open, closing soon, or closed, from live train GPS.">
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#0f172a;color:#f1f5f9;min-height:100vh}
-  .wrap{max-width:560px;margin:0 auto;padding:16px 14px 40px}
-  header{display:flex;justify-content:space-between;align-items:center;padding:6px 2px 14px}
-  h1{font-size:20px;font-weight:800}
-  .sub{font-size:12px;color:#94a3b8;margin-top:2px}
-  .clock{text-align:right;font-size:14px;font-weight:700}
-  .clock small{display:block;font-size:11px;color:#94a3b8;font-weight:400}
+  :root{--ink:#14213d;--muted:#5b6b82;--line:#e2e8f0;--green:#15803d;--amber:#b45309;--red:#dc2626}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#ffffff;color:var(--ink);min-height:100vh}
+  .wrap{max-width:620px;margin:0 auto;padding:16px 14px 42px}
+  header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 2px 14px}
+  h1{font-size:21px;font-weight:900;letter-spacing:-.3px}
+  .sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+  .clock{text-align:right;font-size:15px;font-weight:800;white-space:nowrap}
+  .clock small{display:block;font-size:11px;color:var(--muted);font-weight:500}
+  .hero{border:1px solid var(--line);border-radius:22px;overflow:hidden;background:#fff;box-shadow:0 10px 30px rgba(20,33,61,.08)}
+  .scene{display:block;width:100%;height:auto;background:#fff}
+  .hero-body{padding:16px 18px 18px}
+  .status{font-size:42px;font-weight:950;letter-spacing:.2px;line-height:1.02}
+  .open .status{color:var(--green)}.closing .status{color:var(--amber)}.closed .status{color:var(--red)}
+  .count{font-size:19px;font-weight:800;margin-top:8px}
+  .count span{color:var(--amber)}
+  .train{margin-top:11px;font-size:15px;line-height:1.6;color:#334155}
+  .train b{color:var(--ink)}
+  .bigstats{display:flex;gap:10px;margin-top:14px}
+  .stat{flex:1;background:#f8fafc;border:1px solid var(--line);border-radius:16px;padding:12px;text-align:center}
+  .stat .num{font-size:31px;font-weight:950;line-height:1;color:var(--ink)}
+  .stat .num small{font-size:14px;color:var(--muted);font-weight:800}
+  .stat .lbl{font-size:11.5px;color:var(--muted);margin-top:5px;line-height:1.45}
+  .fromside{font-size:13.5px;color:#334155;margin-top:10px;text-align:center;font-weight:600}
+  .meta{margin-top:11px;font-size:12.5px;color:var(--muted);line-height:1.6}
+  .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:900;letter-spacing:.6px}
+  .badge.live{background:#dcfce7;color:#166534}.badge.est{background:#fef3c7;color:#92400e}
   .live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:5px;animation:pulse 1.6s infinite}
   @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
-  .card{border-radius:18px;padding:22px 18px;margin-bottom:14px;background:#1e293b;border:1px solid #334155}
-  .status{font-size:40px;font-weight:900;letter-spacing:.5px;line-height:1.05}
-  .open .status{color:#4ade80}.closing .status{color:#fbbf24}.closed .status{color:#f87171}
-  .crossing{font-size:13px;color:#94a3b8;text-transform:uppercase;letter-spacing:1.2px;margin-bottom:8px}
-  .count{font-size:19px;font-weight:700;margin-top:10px}
-  .count span{color:#fbbf24}
-  .train{margin-top:12px;font-size:15px;line-height:1.55;color:#e2e8f0}
-  .train b{color:#fff}
-  .meta{margin-top:10px;font-size:12.5px;color:#94a3b8;line-height:1.6}
-  .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.6px}
-  .badge.live{background:#14532d;color:#4ade80}.badge.est{background:#713f12;color:#fbbf24}
-  h2{font-size:15px;font-weight:800;margin:20px 2px 10px}
-  .row{display:flex;justify-content:space-between;gap:10px;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:13px 15px;margin-bottom:9px}
-  .row .t{font-weight:700;font-size:15px}
-  .row .d{font-size:12.5px;color:#94a3b8;margin-top:3px;line-height:1.5}
-  .row .eta{text-align:right;font-weight:800;font-size:16px;white-space:nowrap}
-  .row .eta small{display:block;font-size:11.5px;color:#94a3b8;font-weight:400;margin-top:3px}
-  .warn{background:#451a1a;border:1px solid #7f1d1d;color:#fecaca;border-radius:14px;padding:14px 16px;font-size:14px;line-height:1.55;margin-top:18px}
-  .feedback{margin-top:18px;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:16px}
-  .feedback p{font-size:14px;line-height:1.55;color:#cbd5e1}
+  .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  .card{border:1px solid var(--line);border-radius:18px;padding:16px;background:#fff;box-shadow:0 6px 18px rgba(20,33,61,.05)}
+  .crossing{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-weight:800;line-height:1.45;min-height:34px}
+  .card .status{font-size:24px;margin-top:6px}
+  .card .count{font-size:15px}
+  .note{font-size:13px;color:var(--muted);line-height:1.6;padding:10px 4px 0}
+  h2{font-size:16px;font-weight:900;margin:22px 2px 10px}
+  .row{display:flex;justify-content:space-between;gap:10px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:13px 15px;margin-bottom:9px}
+  .row .t{font-weight:800;font-size:15px}
+  .row .d{font-size:12.5px;color:var(--muted);margin-top:3px;line-height:1.55}
+  .row .eta{text-align:right;font-weight:900;font-size:16px;white-space:nowrap}
+  .row .eta small{display:block;font-size:11.5px;color:var(--muted);font-weight:500;margin-top:3px}
+  .warn{border-radius:16px;padding:14px 16px;font-size:14px;line-height:1.6;margin-top:16px}
+  .warn.freight{background:#fffbeb;border:1px solid #fde68a;color:#78350f}
+  .warn.safety{background:#fef2f2;border:1px solid #fecaca;color:#7f1d1d}
+  .feedback{margin-top:16px;background:#f8fafc;border:1px solid var(--line);border-radius:18px;padding:16px}
+  .feedback p{font-size:14px;line-height:1.6;color:#334155}
   .btns{display:flex;gap:10px;margin-top:12px}
-  button{flex:1;padding:14px;border:0;border-radius:12px;font-size:16px;font-weight:800;cursor:pointer}
+  button{flex:1;padding:14px;border:0;border-radius:13px;font-size:16px;font-weight:900;cursor:pointer}
   .yes{background:#16a34a;color:#fff}.no{background:#dc2626;color:#fff}
-  textarea{width:100%;margin-top:12px;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:10px;padding:10px;font-size:13.5px;min-height:74px;display:none}
-  footer{margin-top:22px;font-size:12.5px;color:#94a3b8;line-height:1.7}
-  footer a{color:#7dd3fc}
-  .err{color:#fbbf24}
-  .bigstats{display:flex;gap:10px;margin-top:14px}
-  .stat{flex:1;background:#0f172a;border:1px solid #334155;border-radius:14px;padding:12px;text-align:center}
-  .stat .num{font-size:30px;font-weight:900;color:#fff;line-height:1}
-  .stat .num small{font-size:14px;color:#94a3b8;font-weight:700}
-  .stat .lbl{font-size:11.5px;color:#94a3b8;margin-top:5px;line-height:1.4}
-  .track{position:relative;height:74px;margin:18px 4px 2px}
-  .rail{position:absolute;left:0;right:0;top:34px;height:4px;background:#475569;border-radius:2px}
-  .rail:before{content:"";position:absolute;left:0;right:0;top:-4px;height:12px;background:repeating-linear-gradient(90deg,#334155 0 3px,transparent 3px 14px)}
-  .stn{position:absolute;top:30px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#94a3b8;border:2px solid #0f172a}
-  .stn.phatak{background:#fbbf24;width:16px;height:16px;top:28px;margin-left:-8px}
-  .stn-lbl{position:absolute;top:48px;transform:translateX(-50%);font-size:10px;color:#94a3b8;white-space:nowrap;text-align:center}
-  .stn-lbl b{color:#fbbf24}
-  .trainmark{position:absolute;top:6px;transform:translateX(-50%);text-align:center;transition:left 1s}
-  .trainmark .ico{font-size:24px;line-height:1}
-  .trainmark .arr{font-size:13px;color:#4ade80;font-weight:900}
-  .fromside{font-size:13px;color:#cbd5e1;margin-top:8px;text-align:center}
+  textarea{width:100%;margin-top:12px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:11px;padding:10px;font-size:13.5px;min-height:74px;display:none}
+  footer{margin-top:22px;font-size:12.5px;color:var(--muted);line-height:1.75}
+  footer a{color:#0369a1}
+  .err{color:var(--amber);font-weight:700}
+  /* scene animation */
+  #trainG{transition:transform 1.2s linear}
+  .wheel{transform-origin:center;transform-box:fill-box;animation:spin var(--wheelDur,1s) linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .blink{animation:blink .8s steps(2,start) infinite}
+  @keyframes blink{50%{opacity:.15}}
+  .cloud{animation:drift 26s linear infinite alternate}
+  @keyframes drift{from{transform:translateX(-6px)}to{transform:translateX(10px)}}
+  .gateArm{transition:transform 1.6s ease-in-out}
+  #cars{transition:opacity .8s}
+  .speedline{opacity:var(--speedOpacity,0)}
+  @media (max-width:430px){
+    .status{font-size:36px}.cards{grid-template-columns:1fr}
+    .crossing{min-height:0}.card .status{font-size:26px}
+    h1{font-size:19px}.stat .num{font-size:27px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*:before,*:after{animation:none!important;transition:none!important}
+  }
 </style>
 </head>
 <body>
@@ -71,17 +90,19 @@
     <div class="clock"><span id="clock">--:--</span><small>Pakistan time</small></div>
   </header>
 
-  <div id="main"><div class="card"><div class="status" style="font-size:24px">Loading live status…</div></div></div>
+  <div id="main">
+    <div class="hero"><div class="hero-body"><div class="status" style="font-size:24px">Loading live status…</div></div></div>
+  </div>
 
   <h2>Next trains through Liaquatpur</h2>
   <div id="upcoming"></div>
 
-  <div class="warn" style="background:#3a2a10;border-color:#713f12;color:#fde68a"><b>Freight train note:</b>
+  <div class="warn freight"><b>Freight train note:</b>
   Goods (freight) trains also close the phatak and they have no fixed time. This page now scans
   freight trains too, but a freight train can still be missed for a few minutes. If the gate is
   closed and this page says KHULA HAI, believe the gate.</div>
 
-  <div class="warn"><b>Safety:</b> This is planning information only. Never cross a closed gate.
+  <div class="warn safety"><b>Safety:</b> This is planning information only. Never cross a closed gate.
   The gate, signal and gatekeeper are final. If this page and the gate disagree, believe the gate.</div>
 
   <div class="feedback">
@@ -108,6 +129,8 @@
 
 <script>
 let last = null, lastStatus = null;
+let shownKm = null, targetKm = null, simSpeed = 0, simDir = 0, lastTick = Date.now();
+const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function pktClock() {
   return new Intl.DateTimeFormat('en-PK', {timeZone:'Asia/Karachi', hour:'numeric', minute:'2-digit', second:'2-digit', hour12:true}).format(new Date());
@@ -115,11 +138,179 @@ function pktClock() {
 setInterval(() => document.getElementById('clock').textContent = pktClock(), 1000);
 document.getElementById('clock').textContent = pktClock();
 
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function delayText(d) {
   if (d == null) return '';
   if (d > 0) return d >= 60 ? Math.floor(d/60) + 'h ' + (d%60) + 'm late' : d + 'm late';
   if (d < 0) return Math.abs(d) + 'm early';
   return 'on time';
+}
+
+/* ---- 2D scene ---- */
+function coach(x, freight) {
+  if (freight) {
+    const cols = ['#92400e','#57534e','#7c2d12'];
+    return '<g transform="translate(' + x + ',0)">' +
+      '<rect x="0" y="-46" width="58" height="34" rx="3" fill="' + cols[Math.abs(x/64)%3] + '"/>' +
+      '<rect x="4" y="-42" width="50" height="5" fill="rgba(255,255,255,.25)"/>' +
+      '<path d="M10 -46v34M24 -46v34M38 -46v34M50 -46v34" stroke="rgba(0,0,0,.25)" stroke-width="2"/>' +
+      wheel(14) + wheel(44) + '</g>';
+  }
+  return '<g transform="translate(' + x + ',0)">' +
+    '<rect x="0" y="-48" width="60" height="36" rx="5" fill="#166534"/>' +
+    '<rect x="0" y="-48" width="60" height="11" rx="5" fill="#f5f0dc"/>' +
+    [6,20,34,48].map(wx=>'<rect x="' + wx + '" y="-33" width="9" height="11" rx="2" fill="#bae6fd"/>').join('') +
+    '<rect x="0" y="-16" width="60" height="4" fill="#fbbf24"/>' +
+    wheel(15) + wheel(45) + '</g>';
+}
+function wheel(cx) {
+  return '<g class="wheel"><circle cx="' + cx + '" cy="-6" r="7" fill="#1f2937"/>' +
+    '<circle cx="' + cx + '" cy="-6" r="2.4" fill="#d1d5db"/>' +
+    '<path d="M' + (cx-6) + ' -6h12M' + cx + ' -12v12" stroke="#9ca3af" stroke-width="1.6"/></g>';
+}
+function trainSvg(t) {
+  const freight = !!(t && t.freight);
+  // locomotive at right (front, +x), coaches/wagons trailing left
+  return '<g id="trainBody">' +
+    '<g class="speedline" stroke="#93c5fd" stroke-width="3" stroke-linecap="round">' +
+    '<path d="M-235 -38h-34M-228 -24h-44M-238 -52h-26"/></g>' +
+    coach(-192, freight) + coach(-128, freight) + coach(-64, freight) +
+    '<g>' +
+    '<rect x="0" y="-54" width="74" height="42" rx="7" fill="' + (freight ? '#374151' : '#14532d') + '"/>' +
+    '<rect x="46" y="-72" width="28" height="24" rx="5" fill="' + (freight ? '#1f2937' : '#166534') + '"/>' +
+    '<rect x="51" y="-68" width="18" height="13" rx="2" fill="#bae6fd"/>' +
+    '<rect x="6" y="-46" width="34" height="13" rx="2" fill="#f5f0dc"/>' +
+    '<rect x="0" y="-20" width="74" height="6" fill="#fbbf24"/>' +
+    '<circle cx="72" cy="-30" r="4" fill="#fde68a"/>' +
+    '<rect x="8" y="-64" width="10" height="12" rx="2" fill="#374151"/>' +
+    wheel(16) + wheel(38) + wheel(60) + '</g></g>';
+}
+function sceneHtml(data) {
+  const t = data.train;
+  const closed = data.status === 'BAND HAI';
+  const closing = data.status === 'BAND HONE WALA HAI';
+  const gateAngle = closed ? 0 : closing ? -32 : -68; // left arm, rotates up when open
+  const showCars = closed || closing;
+  const label = t ? esc(t.name) + ' ' + esc(t.number) + (t.freight ? ' (goods)' : '') : 'Koi train qareeb nahi';
+  const distLabel = t && t.distanceKm != null
+    ? (t.inSection ? 'section mein hai' : t.distanceKm + ' km door') : '';
+  return '<svg class="scene" viewBox="0 0 560 300" role="img" aria-label="2D view: Liaquatpur station, railway tracks, phatak gate and train">' +
+  '<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">' +
+  '<stop offset="0" stop-color="#e0f2fe"/><stop offset="1" stop-color="#ffffff"/></linearGradient></defs>' +
+  '<rect width="560" height="300" fill="url(#sky)"/>' +
+  '<circle cx="505" cy="42" r="22" fill="#fde68a"/><circle cx="505" cy="42" r="30" fill="#fef3c7" opacity=".55"/>' +
+  '<g class="cloud" fill="#ffffff" opacity=".95"><ellipse cx="120" cy="42" rx="42" ry="14"/><ellipse cx="150" cy="34" rx="30" ry="13"/></g>' +
+  '<g class="cloud" fill="#ffffff" opacity=".9"><ellipse cx="330" cy="30" rx="36" ry="12"/><ellipse cx="356" cy="24" rx="24" ry="10"/></g>' +
+  // distant trees + poles
+  '<g><rect x="18" y="150" width="5" height="42" fill="#92400e"/><circle cx="20" cy="140" r="20" fill="#86efac"/><circle cx="36" cy="150" r="14" fill="#4ade80"/>' +
+  '<rect x="528" y="146" width="5" height="46" fill="#92400e"/><circle cx="530" cy="136" r="19" fill="#86efac"/></g>' +
+  '<g stroke="#94a3b8" stroke-width="3"><path d="M250 108v84M238 120h24"/><path d="M478 104v88M466 116h24"/></g>' +
+  '<path d="M250 112 Q364 128 478 108" stroke="#cbd5e1" fill="none" stroke-width="1.6"/>' +
+  // station building (left, behind platform)
+  '<g><rect x="52" y="112" width="150" height="66" rx="4" fill="#fef3c7" stroke="#d6c48a"/>' +
+  '<path d="M44 114 L127 86 L210 114 Z" fill="#b45309"/>' +
+  '<rect x="66" y="92" width="122" height="20" rx="3" fill="#14532d"/>' +
+  '<text x="127" y="106" text-anchor="middle" font-size="12.5" font-weight="800" fill="#ffffff">LIAQUATPUR STATION</text>' +
+  [64,96,128,160].map(x=>'<rect x="' + x + '" y="128" width="20" height="26" rx="2" fill="#7dd3fc" stroke="#b45309"/>').join('') +
+  '<rect x="112" y="146" width="30" height="32" fill="#92400e"/></g>' +
+  // platform
+  '<rect x="34" y="178" width="196" height="12" rx="3" fill="#d6d3d1"/><rect x="34" y="178" width="196" height="4" fill="#fbbf24"/>' +
+  // ground
+  '<rect x="0" y="228" width="560" height="72" fill="#f0fdf4"/>' +
+  '<rect x="0" y="228" width="560" height="6" fill="#bbf7d0"/>' +
+  // road crossing tracks (perspective), centre x ~392
+  '<polygon points="362,300 422,300 406,196 380,196" fill="#475569"/>' +
+  '<polygon points="390,300 394,300 394,200 392,200" fill="#f8fafc" opacity=".85"/>' +
+  '<polygon points="366,300 374,300 384,198 380,198" fill="#f8fafc" opacity=".5"/>' +
+  '<polygon points="412,300 420,300 405,198 401,198" fill="#f8fafc" opacity=".5"/>' +
+  // tracks (patriyan): sleepers + two rails
+  '<g>' + Array.from({length:28},(_,i)=>'<rect x="' + (i*20+2) + '" y="206" width="9" height="24" rx="2" fill="#a8a29e"/>').join('') +
+  '<rect x="0" y="208" width="560" height="4" fill="#64748b"/><rect x="0" y="222" width="560" height="4" fill="#64748b"/>' +
+  '<rect x="0" y="208" width="560" height="1.6" fill="#cbd5e1"/><rect x="0" y="222" width="560" height="1.6" fill="#cbd5e1"/></g>' +
+  // crossing deck over road
+  '<rect x="376" y="204" width="34" height="28" fill="#78716c" opacity=".9"/>' +
+  // train (position set by JS)
+  '<g id="trainG" transform="translate(-400,226)">' +
+    '<rect id="trainLabelBg" x="-196" y="-104" width="200" height="24" rx="12" fill="#14213d"/>' +
+    '<text id="trainLabel" x="-96" y="-88" text-anchor="middle" font-size="12.5" font-weight="800" fill="#ffffff">' + label + '</text>' +
+    (distLabel ? '<text id="distLabel" x="-96" y="-70" text-anchor="middle" font-size="11.5" font-weight="700" fill="#334155">' + esc(distLabel) + '</text>' : '') +
+    trainSvg(t) + '</g>' +
+  // signal post near phatak
+  '<g><rect x="438" y="140" width="5" height="72" fill="#334155"/>' +
+  '<rect x="428" y="112" width="25" height="42" rx="6" fill="#1f2937"/>' +
+  '<circle id="sigRed" cx="440.5" cy="124" r="6.5" fill="#ef4444" class="' + (closed||closing ? 'blink' : '') + '" opacity="' + (closed||closing ? 1 : .18) + '"/>' +
+  '<circle id="sigGreen" cx="440.5" cy="142" r="6.5" fill="#22c55e" opacity="' + (closed||closing ? .18 : 1) + '"/></g>' +
+  // phatak gate posts + barriers (left arm points right, right arm points left)
+  '<g><rect x="352" y="196" width="10" height="40" rx="2" fill="#f8fafc" stroke="#94a3b8"/>' +
+  '<circle cx="357" cy="190" r="6" fill="' + (closed||closing ? '#ef4444' : '#22c55e') + '" class="' + (closed||closing ? 'blink' : '') + '"/>' +
+  '<g class="gateArm" style="transform-origin:357px 202px;transform:rotate(' + gateAngle + 'deg)">' +
+  '<rect x="357" y="198" width="72" height="8" rx="4" fill="#ffffff" stroke="#cbd5e1"/>' +
+  [366,386,406].map(x=>'<rect x="' + x + '" y="198" width="11" height="8" fill="#dc2626"/>').join('') + '</g></g>' +
+  '<g><rect x="424" y="196" width="10" height="40" rx="2" fill="#f8fafc" stroke="#94a3b8"/>' +
+  '<circle cx="429" cy="190" r="6" fill="' + (closed||closing ? '#ef4444' : '#22c55e') + '" class="' + (closed||closing ? 'blink' : '') + '"/>' +
+  '<g class="gateArm" style="transform-origin:429px 202px;transform:rotate(' + (-gateAngle) + 'deg)">' +
+  '<rect x="357" y="198" width="72" height="8" rx="4" fill="#ffffff" stroke="#cbd5e1"/>' +
+  [366,386,406].map(x=>'<rect x="' + x + '" y="198" width="11" height="8" fill="#dc2626"/>').join('') + '</g></g>' +
+  '<text x="393" y="188" text-anchor="middle" font-size="11" font-weight="900" fill="#334155">PHATAK</text>' +
+  // waiting vehicles on road (foreground)
+  '<g id="cars" opacity="' + (showCars ? 1 : 0) + '">' +
+  '<g transform="translate(330,252)"><rect x="0" y="8" width="52" height="18" rx="6" fill="#2563eb"/>' +
+  '<path d="M10 8 L18 -4 H36 L44 8 Z" fill="#93c5fd"/><circle cx="13" cy="27" r="6" fill="#1f2937"/><circle cx="40" cy="27" r="6" fill="#1f2937"/></g>' +
+  '<g transform="translate(404,262)"><rect x="0" y="6" width="44" height="15" rx="5" fill="#f59e0b"/>' +
+  '<path d="M8 6 L15 -3 H30 L37 6 Z" fill="#fde68a"/><circle cx="11" cy="22" r="5" fill="#1f2937"/><circle cx="34" cy="22" r="5" fill="#1f2937"/></g>' +
+  '<g transform="translate(382,240)" stroke="#1f2937" stroke-width="2.6" fill="none">' +
+  '<circle cx="0" cy="14" r="6"/><circle cx="24" cy="14" r="6"/><path d="M0 14 L10 2 H20 L24 14 M10 2 L14 14"/></g></g>' +
+  // direction / side labels
+  '<text x="14" y="262" font-size="11" font-weight="700" fill="#64748b">&#8592; Bahawalpur / Multan side</text>' +
+  '<text x="546" y="262" text-anchor="end" font-size="11" font-weight="700" fill="#64748b">Khanpur / Rohri side &#8594;</text>' +
+  '</svg>';
+}
+
+/* Train scene position: signedKm>0 = Khanpur/Rohri (right) side, <0 = Bahawalpur (left).
+   Phatak at x=393. Non-linear scale so far trains sit at edge, near trains move visibly. */
+function sceneX(km) {
+  if (km == null || isNaN(km)) return -420;
+  const a = Math.abs(km);
+  const off = a < 0.4 ? a * 60 : 24 + Math.sqrt(a) * 17;
+  return 393 + Math.sign(km) * Math.min(off, 175);
+}
+function placeTrain() {
+  const g = document.getElementById('trainG');
+  if (!g || shownKm == null) return;
+  const t = last && last.train;
+  const dist = Math.abs(shownKm);
+  const scale = dist > 60 ? .58 : dist > 25 ? .74 : dist > 8 ? .88 : 1;
+  // signedKm>0 train is on right side travelling left (front faces left): flip
+  const flip = shownKm > 0.2 ? -1 : 1;
+  const x = sceneX(shownKm) - flip * 30; // keep loco near mapped point
+  g.setAttribute('transform', 'translate(' + x.toFixed(1) + ',226) scale(' + (flip*scale).toFixed(3) + ',' + scale + ')');
+  const speed = t && t.speedKmh != null ? t.speedKmh : 0;
+  g.style.setProperty('--wheelDur', speed > 0 ? Math.max(.25, 60/speed) + 's' : '999s');
+  g.style.setProperty('--speedOpacity', speed > 45 ? .8 : speed > 5 ? .4 : 0);
+}
+/* smooth motion between 30s refreshes: ease toward target, then creep by real speed */
+setInterval(() => {
+  if (reducedMotion || shownKm == null || targetKm == null) return;
+  const now = Date.now(), dt = (now - lastTick) / 1000; lastTick = now;
+  shownKm += (targetKm - shownKm) * Math.min(1, dt * .8);
+  if (Math.abs(targetKm - shownKm) < .05 && simSpeed > 0) {
+    shownKm += simDir * simSpeed / 3600 * dt;
+    targetKm = shownKm;
+  }
+  placeTrain();
+}, 120);
+
+function statsHtml(t) {
+  if (!t || t.distanceKm == null) return '';
+  const live = t.speedSource === 'live-gps';
+  return '<div class="bigstats">' +
+    '<div class="stat"><div class="num">' + t.distanceKm + ' <small>km</small></div>' +
+    '<div class="lbl">phatak se doori' + (live ? ' (GPS andaaza)' : ' (andaaza)') + '</div></div>' +
+    '<div class="stat"><div class="num">' + (t.speedKmh != null ? t.speedKmh : '--') + ' <small>km/h</small></div>' +
+    '<div class="lbl">train ki speed' + (live ? ' (live GPS)' : ' (andaaza)') +
+    (live && t.speedKmh === 0 ? '<br><b>ruki hui hai</b>' : '') + '</div></div></div>' +
+    '<div class="fromside">' + (t.inSection ? 'Train Liaquatpur section mein hai' :
+      esc(t.fromSide || '') + (t.nearestStation ? ' &middot; sab se qareeb station: ' + esc(t.nearestStation) : '')) + '</div>';
 }
 
 function render(data) {
@@ -130,70 +321,62 @@ function render(data) {
   const badge = data.source === 'live'
     ? '<span class="badge live"><span class="live-dot"></span>LIVE GPS</span>'
     : '<span class="badge est">ESTIMATE - NOT LIVE</span>';
-  function trackHtml(t) {
-    if (!t || t.distanceKm == null) return '';
-    const SCALE = 90; // km each side
-    const pos = km => Math.max(2, Math.min(98, 50 + km / SCALE * 50));
-    const stns = [[-86,'Bahawalpur'],[-39,'Dera Nawab'],[0,'<b>Liaquatpur<br>PHATAK</b>'],[42,'Khanpur'],[85,'Rahim Yar Khan']];
-    const live = t.speedSource === 'live-gps';
-    const arrow = t.inSection || t.distanceKm < 1 ? '' :
-      (t.signedKm < 0 ? '<div class="arr">train &rarr;</div>' : '<div class="arr">&larr; train</div>');
-    return '<div class="bigstats">' +
-      '<div class="stat"><div class="num">' + t.distanceKm + ' <small>km</small></div>' +
-      '<div class="lbl">phatak se doori' + (live ? ' (GPS andaaza)' : ' (andaaza)') + '</div></div>' +
-      '<div class="stat"><div class="num">' + (t.speedKmh != null ? t.speedKmh : '--') + ' <small>km/h</small></div>' +
-      '<div class="lbl">train ki speed' + (live ? ' (live GPS)' : ' (andaaza)') +
-      (live && t.speedKmh === 0 ? '<br>ruki hui hai' : '') + '</div></div></div>' +
-      '<div class="track"><div class="rail"></div>' +
-      stns.map(([km,n]) => '<div class="stn' + (km===0?' phatak':'') + '" style="left:' + pos(km) + '%"></div>' +
-        '<div class="stn-lbl" style="left:' + pos(km) + '%">' + n + '</div>').join('') +
-      '<div class="trainmark" style="left:' + pos(t.signedKm || 0) + '%"><div class="ico">&#128646;</div>' + arrow + '</div></div>' +
-      '<div class="fromside">' + (t.inSection ? 'Train Liaquatpur section mein hai' :
-        t.fromSide + (t.nearestStation ? ' &middot; sab se qareeb station: ' + t.nearestStation : '')) + '</div>';
-  }
-  let trainHtml = '<div class="train">No train expected soon.</div>';
+  let trainHtml = '<div class="train">No train expected soon. Phatak khula hai.</div>';
   if (t) {
-    trainHtml = '<div class="train">Train: <b>' + t.name + ' ' + t.number + '</b>' +
+    trainHtml = '<div class="train">Train: <b>' + esc(t.name) + ' ' + esc(t.number) + '</b>' +
       (t.freight ? ' (goods train)' : '') +
       (t.delayMin != null ? ' &middot; ' + delayText(t.delayMin) : '') +
       (t.inSection ? '<br><b>Train Liaquatpur section mein hai</b> (' +
-        (t.currentStation || '') + ' &rarr; ' + (t.nextStation || '') + '), gate band ho sakta hai.' : '') +
-      '<br>Reaches Liaquatpur: <b>' + t.etaLiaquatpur + '</b>' +
-      '<br>Gate band (andaaza): <b>' + t.gateClose + '</b> &rarr; khulay ga: <b>' + t.gateOpen + '</b>' +
-      (t.nextStation ? '<br>Next station now: ' + t.nextStation : '') + '</div>' + trackHtml(t);
+        esc(t.currentStation || '') + ' &rarr; ' + esc(t.nextStation || '') + '), gate band ho sakta hai.' : '') +
+      '<br>Reaches Liaquatpur: <b>' + esc(t.etaLiaquatpur) + '</b>' +
+      '<br>Gate band (andaaza): <b>' + esc(t.gateClose) + '</b> &rarr; khulay ga: <b>' + esc(t.gateOpen) + '</b>' +
+      (t.nextStation ? '<br>Next station now: ' + esc(t.nextStation) : '') + '</div>' + statsHtml(t);
   }
   const count = data.countdownMin != null
-    ? '<div class="count"><span>' + data.countdownMin + ' min</span> ' + data.countdownLabel + '</div>' : '';
+    ? '<div class="count"><span>' + data.countdownMin + ' min</span> ' + esc(data.countdownLabel) + '</div>' : '';
+  const meta = '<div class="meta">' + badge + ' &nbsp;Data updated: ' +
+    (data.feedAgeMin != null ? data.feedAgeMin + ' min ago' : 'feed unavailable') +
+    ' &middot; Server time ' + esc(data.serverTimePKT) + ' PKT</div>';
   const card = name => '<div class="card ' + cls + '">' +
     '<div class="crossing">' + name + '</div>' +
-    '<div class="status">' + data.status + '</div>' + count + trainHtml +
-    '<div class="meta">' + badge + ' &nbsp;Data updated: ' +
-    (data.feedAgeMin != null ? data.feedAgeMin + ' min ago' : 'feed unavailable') +
-    ' &middot; Server time ' + data.serverTimePKT + ' PKT</div></div>';
+    '<div class="status">' + esc(data.status) + '</div>' + count + '</div>';
 
   document.getElementById('main').innerHTML =
-    card('Kachari Road Wala Phatak') +
-    card('Doosra Phatak (koi khaas naam nahi)') +
-    '<div class="meta" style="padding:0 4px">Both phataks are on the same line, so they close for the same train. ' +
-    'Alternate route: overpass wala pull.</div>';
+    '<div class="hero ' + cls + '">' + sceneHtml(data) +
+    '<div class="hero-body"><div class="status">' + esc(data.status) + '</div>' + count + trainHtml + meta + '</div></div>' +
+    '<div class="cards">' + card('Kachari Road Wala Phatak') + card('Doosra Phatak (koi khaas naam nahi)') + '</div>' +
+    '<div class="note">Both phataks are on the same line, so they close for the same train. ' +
+    'Alternate route: overpass wala pull. Scene mein train ki position asal GPS distance se hai (andaaza).</div>';
+
+  // set train motion target
+  if (t && t.signedKm != null) {
+    targetKm = t.inSection ? 0 : t.signedKm;
+    if (shownKm == null) shownKm = targetKm;
+    simSpeed = t.speedKmh || 0;
+    // approaching if ETA in future: signedKm moves toward 0; if passed, away from 0
+    const approaching = (t.inMin == null || t.inMin > 0) && !t.inSection;
+    simDir = approaching ? -Math.sign(targetKm || 1) : Math.sign(targetKm || 1);
+    lastTick = Date.now();
+    placeTrain();
+  } else { shownKm = null; targetKm = null; }
 
   document.getElementById('upcoming').innerHTML = (data.upcoming || []).map(u =>
-    '<div class="row"><div><div class="t">' + u.name + ' ' + u.number + '</div>' +
-    '<div class="d">Gate band ~' + u.gateClose + ' &rarr; khulay ~' + u.gateOpen +
+    '<div class="row"><div><div class="t">' + esc(u.name) + ' ' + esc(u.number) + (u.freight ? ' (goods)' : '') + '</div>' +
+    '<div class="d">Gate band ~' + esc(u.gateClose) + ' &rarr; khulay ~' + esc(u.gateOpen) +
     (u.delayMin != null ? ' &middot; ' + delayText(u.delayMin) : '') +
-    (u.nextStation ? '<br>Next station: ' + u.nextStation : '') +
+    (u.nextStation ? '<br>Next station: ' + esc(u.nextStation) : '') +
     (u.distanceKm != null ? '<br>' + u.distanceKm + ' km door &middot; ' + u.speedKmh + ' km/h' +
       (u.speedSource === 'live-gps' ? ' (live)' : ' (andaaza)') : '') + '</div></div>' +
-    '<div class="eta">' + u.etaLiaquatpur + '<small>' +
+    '<div class="eta">' + esc(u.etaLiaquatpur) + '<small>' +
     (u.inMin <= 0 ? 'passing now' : 'in ' + u.inMin + ' min') + '</small></div></div>'
   ).join('') || '<div class="row">No upcoming trains in feed.</div>';
 
   document.getElementById('source').innerHTML =
     (data.source === 'live'
-      ? 'Live feed via ' + (data.feedSource || 'live tracker') + ': ' + data.liveTrainsInFeed + ' trains reporting GPS right now. '
-      : '<span class="err">' + data.note + '</span><br>');
+      ? 'Live feed via ' + esc(data.feedSource || 'live tracker') + ': ' + data.liveTrainsInFeed + ' trains reporting GPS right now. '
+      : '<span class="err">' + esc(data.note || '') + '</span><br>');
 
-  if (lastStatus && lastStatus !== data.status && Notification && Notification.permission === 'granted') {
+  if (lastStatus && lastStatus !== data.status && window.Notification && Notification.permission === 'granted') {
     new Notification('Liaquatpur Phatak: ' + data.status,
       {body: t ? t.name + ' ' + t.number + ' - gate ' + t.gateClose + ' to ' + t.gateOpen : ''});
   }
@@ -206,15 +389,15 @@ async function refresh() {
     render(await r.json());
   } catch (e) {
     document.getElementById('main').innerHTML =
-      '<div class="card"><div class="status" style="font-size:22px">Connection problem</div>' +
-      '<div class="train">Status load nahi ho saka. Internet check karke page refresh karein.</div></div>';
+      '<div class="hero"><div class="hero-body"><div class="status" style="font-size:24px">Connection problem</div>' +
+      '<div class="train">Status load nahi ho saka. Internet check karke page refresh karein.</div></div></div>';
   }
 }
 refresh();
 setInterval(refresh, 30000);
 
 function feedback(correct) {
-  if (Notification && Notification.permission === 'default') Notification.requestPermission();
+  if (window.Notification && Notification.permission === 'default') Notification.requestPermission();
   const t = last && last.train;
   const msg = 'Phatak feedback: ' + (correct ? 'SAHI THA' : 'GALAT THA') +
     ' | Time: ' + pktClock() + ' PKT' +
