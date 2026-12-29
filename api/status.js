@@ -594,7 +594,7 @@ function computePhataks(trains, now) {
           closeAt = null; openAt = null;
         } else {
           status = 'BAND HAI';
-          countdownMin = Math.max(2, Math.round(openAt));
+          countdownMin = (t.speedKmh != null && t.speedKmh >= 15) ? 3 : Math.max(2, Math.round(openAt)); // departing: tail clears ~2-3 min
           label = 'phatak khulnay mein (andaaza)';
         }
       } else if (passedFar) {
