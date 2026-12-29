@@ -475,7 +475,7 @@ function buildStatus(candidates, now, source) {
     status = 'BAND HONE WALA HAI';
   }
   const decorate = c => c && ({
-    name: c.name, number: c.number,
+    name: c.name, number: c.number, dir: c.dir || null,
     etaLiaquatpur: fmt(now + c.inMin),
     inMin: Math.round(c.inMin),
     gateClose: fmt(now + c.inMin - GATE_CLOSE_BEFORE_MIN),
@@ -493,6 +493,94 @@ function buildStatus(candidates, now, source) {
     train: decorate(headlineTrain),
     upcoming: sorted.slice(0, 6).map(decorate),
   };
+}
+
+// ---- Final consistency guard (added 29 Dec 2026, Salman's order: ----
+// "ab iss type ka masla nae aana chahea"). Whatever the feed maths above
+// produced, the payload that leaves this function must not contradict
+// itself: status vs distance/speed/ETA, countdown vs gate times, side
+// wording vs GPS side, passed trains, stale data labelled live. If a
+// contradiction slips through, the guard corrects it here instead of
+// shipping it. False KHULA is the dangerous direction, false BAND
+// destroys trust; both are blocked.
+function consistencyGuard(body, now) {
+  const approaching = t => !t.dir || t.signedKm == null ||
+    (t.dir === 'DN' ? t.signedKm <= 3 : t.signedKm >= -3);
+  const sanitize = t => {
+    if (!t) return t;
+    // ETA must be physically possible for GPS distance/speed.
+    if (t.speedSource === 'live-gps' && t.distanceKm != null &&
+        t.speedKmh != null && t.speedKmh >= 15 && approaching(t)) {
+      const gpsMin = t.distanceKm * 1.1 / Math.min(110, Math.max(25, t.speedKmh)) * 60;
+      if (t.inMin < gpsMin - 10) t.inMin = Math.round(gpsMin);
+      else if (t.inMin > gpsMin + 45) t.inMin = Math.round(gpsMin + 10);
+    }
+    // inSection only when genuinely at the crossing.
+    if (t.distanceKm != null && t.distanceKm > 8) t.inSection = false;
+    // Side wording follows signed GPS position.
+    if (t.speedSource === 'live-gps' && t.signedKm != null) {
+      t.fromSide = t.signedKm < 0
+        ? 'Multan / Bahawalpur side se aa rahi hai'
+        : 'Rohri / Rahim Yar Khan side se aa rahi hai';
+    }
+    // Clock strings always recomputed from inMin: never stale/mismatched.
+    t.etaLiaquatpur = fmt(now + t.inMin);
+    t.gateClose = fmt(now + t.inMin - GATE_CLOSE_BEFORE_MIN);
+    t.gateOpen = fmt(now + t.inMin + GATE_OPEN_AFTER_MIN);
+    return t;
+  };
+  // Drop passed/invalid trains, dedupe by number, sort by ETA.
+  const seen = new Set();
+  body.upcoming = (body.upcoming || []).map(sanitize).filter(t => {
+    if (!t || t.inMin < -30 || t.inMin >= 720) return false;
+    if (t.speedSource === 'live-gps' && t.distanceKm > 3 && !approaching(t)) return false;
+    if (seen.has(t.number)) return false;
+    seen.add(t.number);
+    return true;
+  }).sort((a, b) => a.inMin - b.inMin).slice(0, 6);
+
+  // Re-derive headline/status/countdown from sanitized trains only.
+  const inGateWindow = t => t.inMin - GATE_CLOSE_BEFORE_MIN <= 0 &&
+    t.inMin + GATE_OPEN_AFTER_MIN >= 0;
+  const nearEnough = t => t.distanceKm == null || t.distanceKm <= 12 || t.inSection;
+  const current = body.upcoming.find(t => inGateWindow(t) && nearEnough(t));
+  const next = body.upcoming.find(t => t.inMin - GATE_CLOSE_BEFORE_MIN > 0) || null;
+  // A close, fast, approaching train can never headline KHULA HAI.
+  const imminent = body.upcoming.find(t => approaching(t) &&
+    ((t.distanceKm != null && t.distanceKm < 5 && (t.speedKmh || 0) >= 15) ||
+     t.inSection));
+  if (current) {
+    body.status = 'BAND HAI';
+    body.train = current;
+    body.countdownMin = Math.max(0, Math.round(current.inMin + GATE_OPEN_AFTER_MIN));
+    body.countdownLabel = 'phatak khulnay mein (andaaza)';
+  } else if (imminent) {
+    body.status = imminent.inMin <= GATE_CLOSE_BEFORE_MIN ? 'BAND HAI' : 'BAND HONE WALA HAI';
+    body.train = imminent;
+    body.countdownMin = body.status === 'BAND HAI'
+      ? Math.max(0, Math.round(imminent.inMin + GATE_OPEN_AFTER_MIN))
+      : Math.max(0, Math.round(imminent.inMin - GATE_CLOSE_BEFORE_MIN));
+    body.countdownLabel = body.status === 'BAND HAI'
+      ? 'phatak khulnay mein (andaaza)' : 'phatak band honay mein';
+  } else if (next) {
+    body.train = next;
+    body.status = next.inMin - GATE_CLOSE_BEFORE_MIN <= 20
+      ? 'BAND HONE WALA HAI' : 'KHULA HAI';
+    body.countdownMin = Math.max(0, Math.round(next.inMin - GATE_CLOSE_BEFORE_MIN));
+    body.countdownLabel = 'phatak band honay mein';
+  } else {
+    body.status = 'KHULA HAI';
+    body.train = body.upcoming[0] || null;
+    body.countdownMin = null;
+    body.countdownLabel = null;
+  }
+  // Stale data is never labelled live.
+  if (body.source === 'live' && body.feedAgeMin != null && body.feedAgeMin > 20) {
+    body.source = 'fallback-estimate';
+    body.note = (body.note || '') + ' Feed purana hai, ye live nahi, andaaza hai.';
+  }
+  body.guardChecked = true;
+  return body;
 }
 
 let cache = { at: 0, body: null };
@@ -542,10 +630,11 @@ module.exports = async (req, res) => {
         TYPICAL_DELAY_MIN + ' min delay estimate. This is NOT live.',
     };
   }
+  body = consistencyGuard(body, now);
   cache = { at: Date.now(), body };
   res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=120');
   return res.status(200).json(body);
 };
 
 // Exposed for local tests only; Vercel uses the default handler above.
-module.exports._test = { etaAtLiaquatpur, buildStatus, extraTrainMeta, parseMetroTrainPage, positionInfo, haversineKm };
+module.exports._test = { etaAtLiaquatpur, buildStatus, extraTrainMeta, parseMetroTrainPage, positionInfo, haversineKm, consistencyGuard, LINE };
