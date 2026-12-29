@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Phatak Live">
+<link rel="manifest" href='data:application/manifest+json,{"name":"Liaquatpur Phatak Live","short_name":"Phatak Live","start_url":".","display":"standalone","background_color":"%23ffffff","theme_color":"%23ffffff","icons":[]}'>
 <title>Liaquatpur Phatak Live</title>
 <style>
 :root{--ink:#10231c;--muted:#5d6d67;--line:#e7eeeb;--green:#0b8a4a;--amber:#b45f00;--red:#d42a2a;--grey:#66736e;--c:var(--grey);--tint:#f4f6f5}
@@ -50,6 +54,19 @@ button{font:700 1rem system-ui,sans-serif;min-height:50px;border-radius:14px;bor
 button:active{transform:scale(.97)}
 button:focus-visible,textarea:focus-visible{outline:3px solid #2673d9;outline-offset:2px}
 textarea{width:100%;height:190px;margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:12px;font:13px/1.5 ui-monospace,monospace;color:var(--ink);background:#fafcfb}
+.faisla{margin-top:12px;padding:16px;border-radius:18px;border:2px solid var(--c);background:var(--tint);text-align:center}
+.faisla b{display:block;font-size:1.35rem;color:var(--c)}
+.faisla p{font-size:.9rem;margin-top:4px}
+.strip{margin-top:12px;padding:16px 12px 10px;border:1px solid var(--line);border-radius:18px;background:#fff}
+.strip .track{position:relative;height:6px;background:#d8e2dd;border-radius:99px;margin:22px 6px 8px}
+.strip .dot{position:absolute;top:50%;width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid #9db3aa;transform:translate(-50%,-50%)}
+.strip .dot.liaq{border-color:var(--red);width:16px;height:16px}
+.strip .trainmark{position:absolute;top:-24px;transform:translateX(-50%);font-size:20px;transition:left 1s ease}
+.strip .labels{display:flex;justify-content:space-between;font-size:.68rem;color:var(--muted);font-weight:700}
+.tl{position:relative;margin-top:8px}
+.tl .row{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.tl .bar{height:8px;background:#f3d9d7;border-radius:99px;min-width:40px}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 footer{margin-top:20px;font-size:.78rem;color:var(--muted);text-align:center}
 [hidden]{display:none!important}
 /* scene */
@@ -144,6 +161,14 @@ footer{margin-top:20px;font-size:.78rem;color:var(--muted);text-align:center}
 <span id="count">Status check ho raha hai</span>
 </section>
 
+<section class="faisla" id="faisla"><b id="faislaTitle">Faisla check ho raha hai…</b><p id="faislaText">Live data aa jaye to bata dein ge rukna behtar hai ya overpass wala pull.</p></section>
+
+<section class="strip" aria-label="Train ki position">
+<b>Train kahan hai?</b>
+<div class="track" id="stripTrack"><span class="trainmark" id="trainMark">🚂</span></div>
+<div class="labels"><span>Bahawalpur</span><span>Dera Nawab</span><span>Liaquatpur</span><span>Khanpur</span><span>Rahim Yar Khan</span></div>
+</section>
+
 <section class="box">
 <div class="name" id="tName">—</div>
 <dl>
@@ -172,6 +197,16 @@ footer{margin-top:20px;font-size:.78rem;color:var(--muted);text-align:center}
 <article class="card"><h3>DOOSRA PHATAK (KOI KHAAS NAAM NAHI)</h3><b data-st>—</b><p data-cd>—</p></article>
 </div>
 <p class="meta">Dono phatak ek hi train ke liye band hote hain. Alternate route: overpass wala pull.</p>
+
+<h2>Agle 2 ghante — gate kab band hoga</h2>
+<div class="tl" id="timeline"><p class="meta">Loading…</p></div>
+
+<div class="actions">
+<button type="button" id="shareBtn">📤 Status share karein</button>
+<button type="button" id="notifyBtn">🔔 Band honay par alert</button>
+</div>
+<p class="meta" id="actionMsg" aria-live="polite"></p>
+<p class="meta">📱 Phone par: browser menu se <b>"Add to Home screen"</b> karein, phir ye app ki tarah khulegi.</p>
 
 <h2>Aanay wali trains</h2>
 <div id="upcoming"><p class="meta">Loading…</p></div>
@@ -358,6 +393,7 @@ function render(){
     setBubble(failed?"Data nahi mila":"Data aa raha hai…");
     ["badge","badge2"].forEach(function(id){$(id).textContent=failed?"OFFLINE":"LOADING"});
     if(failed)$("upcoming").innerHTML='<p class="meta">List load nahi hui.</p>';
+    renderFeatures(null,st);
     paint();return;
   }
 
@@ -408,8 +444,71 @@ function render(){
     row.append(a,b);list.appendChild(row);
   });
   if(!list.children.length)list.innerHTML='<p class="meta">Abhi list mein koi train nahi. Goods train phir bhi aa sakti hai.</p>';
+  renderFeatures(d,st);
   paint();
 }
+
+/* ---------- features: faisla, timeline, strip, share, notify ---------- */
+var cdBase=null, notifiedFor=null;
+function renderFeatures(d,st){
+  var t=d&&d.train, cd=d&&num(d.countdownMin)?d.countdownMin:null;
+  cdBase=(st!=="unknown"&&cd!=null)?{sec:cd*60,label:d.countdownLabel||"",at:Date.now()}:null;
+  var title,text;
+  if(st==="unknown"||!t){title="⚠️ Gate dekh kar faisla karein";text="Live data pakka nahi hai. Phatak par pohanch kar gate aur signal khud dekhein."}
+  else if(st==="closed"){
+    if(cd!=null&&cd<=5){title="✋ RUKNA BEHTAR HAI";text="Gate takreeban "+cd+" min mein khulne wala hai (andaaza). Overpass ka chakkar lamba parega."}
+    else{title="🌉 OVERPASS WALA PULL BEHTAR HAI";text="Gate band hai aur khulne mein takreeban "+(cd==null?"kuch":cd)+" min lag sakte hain. Jaldi hai to overpass wala pull le lein."}
+  }else if(st==="warn"){
+    title="🌉 OVERPASS WALA PULL BEHTAR HAI";text="Gate takreeban "+cd+" min mein band honay wala hai. Phatak par phansne se behtar hai overpass wala pull, warna intezar ke liye tayyar rahein.";
+  }else{
+    title="✅ PHATAK SE NIKAL JAYEIN";text="Abhi gate khula hai"+(cd!=null?", band honay mein takreeban "+cd+" min hain":"")+". Rukne ki zaroorat nahi, bas gate aur signal dekh kar cross karein.";
+  }
+  set("faislaTitle",title);set("faislaText",text);
+  // stations strip: signedKm -90..+70 mapped to %
+  var track=$("stripTrack");
+  if(track&&!track.dataset.dots){track.dataset.dots=1;
+    [-72,-32,0,33,58].forEach(function(km,i){var dot=document.createElement("span");dot.className="dot"+(i===2?" liaq":"");dot.style.left=((km+90)/160*100)+"%";track.appendChild(dot)});
+  }
+  var mark=$("trainMark");
+  if(mark){var km=t&&num(t.signedKm)?Math.max(-90,Math.min(70,t.signedKm)):0;mark.style.left=((km+90)/160*100)+"%";mark.style.opacity=t?"1":".25"}
+  // timeline next 2 hours
+  var tl=$("timeline");tl.textContent="";
+  var rows=(d&&Array.isArray(d.upcoming)?d.upcoming:[]).filter(function(u){return num(u.inMin)&&u.inMin>=-5&&u.inMin<=125});
+  if(!rows.length)tl.innerHTML='<p class="meta">Agle 2 ghante mein koi train list mein nahi. Goods train phir bhi aa sakti hai.</p>';
+  rows.forEach(function(u){
+    var row=document.createElement("div");row.className="row";
+    var a=document.createElement("span"),bar=document.createElement("div"),b=document.createElement("span");
+    a.innerHTML="";a.textContent=u.gateClose+" – "+u.gateOpen;
+    bar.className="bar";bar.style.width=Math.max(12,Math.min(45,(u.inMin+7)/132*45))+"%";
+    b.textContent=tName(u);
+    row.append(a,bar,b);tl.appendChild(row);
+  });
+  // notification once per train when BAND HONE WALA and user opted in
+  if(st==="warn"&&t&&window.Notification&&Notification.permission==="granted"&&notifiedFor!==t.number){
+    notifiedFor=t.number;
+    try{new Notification("Phatak band honay wala hai",{body:tName(t)+" — gate "+val(t.gateClose)+" par band ho sakta hai (andaaza). Overpass wala pull soch lein."})}catch(e){}
+  }
+}
+setInterval(function(){
+  if(!cdBase)return;
+  var left=Math.max(0,cdBase.sec-Math.floor((Date.now()-cdBase.at)/1000));
+  var mm=Math.floor(left/60),ss=("0"+(left%60)).slice(-2);
+  set("count",mm+":"+ss+" — "+cdBase.label);
+},1000);
+$("shareBtn").addEventListener("click",function(){
+  var d=data||{},t=d.train||{};
+  var text="Liaquatpur Phatak: "+$("status").textContent+" | "+$("faislaTitle").textContent+" | Train: "+(d.train?tName(d.train):"—")+" gate "+val(t.gateClose)+"-"+val(t.gateOpen)+" | "+location.href;
+  function done(m){set("actionMsg",m)}
+  if(navigator.share)navigator.share({title:"Liaquatpur Phatak Live",text:text,url:location.href}).then(function(){done("Share ho gaya.")},function(){});
+  else if(navigator.clipboard)navigator.clipboard.writeText(text).then(function(){done("Status copy ho gaya. WhatsApp par paste karein.")},function(){done("Copy nahi hua, link khud bhej dein: "+location.href)});
+  else done("Link bhej dein: "+location.href);
+});
+$("notifyBtn").addEventListener("click",function(){
+  if(!window.Notification){set("actionMsg","Is browser mein notification nahi hai.");return}
+  Notification.requestPermission().then(function(p){
+    set("actionMsg",p==="granted"?"Alert on ho gaya. Gate band honay wala hoga to bata dein ge (page khula rakhein).":"Alert allow nahi hua. Browser settings se allow kar sakte hain.");
+  });
+});
 
 /* ---------- data ---------- */
 function load(){
