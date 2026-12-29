@@ -68,7 +68,9 @@
   .cloud{animation:drift 26s linear infinite alternate}
   @keyframes drift{from{transform:translateX(-6px)}to{transform:translateX(10px)}}
   .gateArm{transition:transform 1.6s ease-in-out}
-  #cars{transition:opacity .8s}
+  #cars,#cars2{transition:opacity .8s}
+  .smoke{animation:puff 1.1s ease-out infinite}
+  @keyframes puff{0%{opacity:.55;transform:translateY(0) scale(.6)}100%{opacity:0;transform:translateY(-26px) scale(1.5)}}
   .speedline{opacity:var(--speedOpacity,0)}
   @media (max-width:430px){
     .status{font-size:36px}.cards{grid-template-columns:1fr}
@@ -172,6 +174,7 @@ function trainSvg(t) {
   const freight = !!(t && t.freight);
   // locomotive at right (front, +x), coaches/wagons trailing left
   return '<g id="trainBody">' +
+    '<g id="smokeG" fill="#e2e8f0"><circle class="smoke" cx="13" cy="-70" r="7"/><circle class="smoke" style="animation-delay:.35s" cx="13" cy="-70" r="9"/><circle class="smoke" style="animation-delay:.7s" cx="13" cy="-70" r="6"/></g>' +
     '<g class="speedline" stroke="#93c5fd" stroke-width="3" stroke-linecap="round">' +
     '<path d="M-235 -38h-34M-228 -24h-44M-238 -52h-26"/></g>' +
     coach(-192, freight) + coach(-128, freight) + coach(-64, freight) +
@@ -185,120 +188,133 @@ function trainSvg(t) {
     '<rect x="8" y="-64" width="10" height="12" rx="2" fill="#374151"/>' +
     wheel(16) + wheel(38) + wheel(60) + '</g></g>';
 }
+function crossingSvg(cx, label, sub, gateAngle, closed, closing, carsId) {
+  const showCars = closed || closing;
+  const light = (closed||closing) ? '#ef4444' : '#22c55e';
+  const blink = (closed||closing) ? ' class="blink"' : '';
+  const arm = (px, dir) => '<g class="gateArm" style="transform-origin:' + px + 'px 204px;transform:rotate(' + (dir*gateAngle) + 'deg)">' +
+    '<rect x="' + (dir>0?px:px-64) + '" y="200" width="64" height="8" rx="4" fill="#ffffff" stroke="#cbd5e1"/>' +
+    [8,28,48].map(o=>'<rect x="' + (dir>0?px+o:px-64+o) + '" y="200" width="11" height="8" fill="#dc2626"/>').join('') + '</g>';
+  return '<polygon points="' + (cx-30) + ',320 ' + (cx+30) + ',320 ' + (cx+14) + ',198 ' + (cx-14) + ',198" fill="#475569"/>' +
+  '<polygon points="' + (cx-2) + ',320 ' + (cx+2) + ',320 ' + (cx+1) + ',202 ' + (cx-1) + ',202" fill="#f8fafc" opacity=".85"/>' +
+  '<rect x="' + (cx-17) + '" y="204" width="34" height="28" fill="#78716c" opacity=".9"/>' +
+  '<g><rect x="' + (cx-42) + '" y="196" width="10" height="42" rx="2" fill="#f8fafc" stroke="#94a3b8"/>' +
+  '<circle cx="' + (cx-37) + '" cy="189" r="6" fill="' + light + '"' + blink + '/>' + arm(cx-37, 1) + '</g>' +
+  '<g><rect x="' + (cx+32) + '" y="196" width="10" height="42" rx="2" fill="#f8fafc" stroke="#94a3b8"/>' +
+  '<circle cx="' + (cx+37) + '" cy="189" r="6" fill="' + light + '"' + blink + '/>' + arm(cx+37, -1) + '</g>' +
+  '<g><rect x="' + (cx+46) + '" y="142" width="5" height="66" fill="#334155"/>' +
+  '<rect x="' + (cx+37) + '" y="116" width="24" height="40" rx="6" fill="#1f2937"/>' +
+  '<circle cx="' + (cx+49) + '" cy="127" r="6" fill="#ef4444" opacity="' + ((closed||closing)?1:.18) + '"' + blink + '/>' +
+  '<circle cx="' + (cx+49) + '" cy="144" r="6" fill="#22c55e" opacity="' + ((closed||closing)?.18:1) + '"/></g>' +
+  '<rect x="' + (cx-78) + '" y="158" width="156" height="22" rx="11" fill="#14213d"/>' +
+  '<text x="' + cx + '" y="173" text-anchor="middle" font-size="12" font-weight="900" fill="#ffffff">' + label + '</text>' +
+  (sub ? '<text x="' + cx + '" y="194" text-anchor="middle" font-size="10.5" font-weight="700" fill="#475569">' + sub + '</text>' : '') +
+  '<g id="' + carsId + '" opacity="' + (showCars?1:0) + '">' +
+  '<g transform="translate(' + (cx-58) + ',258)"><rect x="0" y="8" width="50" height="17" rx="6" fill="#2563eb"/>' +
+  '<path d="M10 8 L18 -4 H34 L42 8 Z" fill="#93c5fd"/><circle cx="13" cy="26" r="6" fill="#1f2937"/><circle cx="38" cy="26" r="6" fill="#1f2937"/></g>' +
+  '<g transform="translate(' + (cx+12) + ',272)"><rect x="0" y="6" width="42" height="14" rx="5" fill="#f59e0b"/>' +
+  '<path d="M8 6 L15 -3 H29 L36 6 Z" fill="#fde68a"/><circle cx="11" cy="21" r="5" fill="#1f2937"/><circle cx="32" cy="21" r="5" fill="#1f2937"/></g></g>';
+}
 function sceneHtml(data) {
   const t = data.train;
   const closed = data.status === 'BAND HAI';
   const closing = data.status === 'BAND HONE WALA HAI';
-  const gateAngle = closed ? 0 : closing ? -32 : -68; // left arm, rotates up when open
-  const showCars = closed || closing;
+  const gateAngle = closed ? 0 : closing ? -32 : -68;
   const label = t ? esc(t.name) + ' ' + esc(t.number) + (t.freight ? ' (goods)' : '') : 'Koi train qareeb nahi';
+  const stopped = t && t.speedKmh === 0;
   const distLabel = t && t.distanceKm != null
-    ? (t.inSection ? 'section mein hai' : t.distanceKm + ' km door') : '';
-  return '<svg class="scene" viewBox="0 0 560 300" role="img" aria-label="2D view: Liaquatpur station, railway tracks, phatak gate and train">' +
+    ? (t.inSection ? 'section mein hai — guzar rahi hai'
+       : stopped ? t.distanceKm + ' km door — ruki hui hai'
+       : t.distanceKm + ' km door — aa rahi hai') : '';
+  return '<svg class="scene" viewBox="0 0 720 320" role="img" aria-label="2D view: Liaquatpur station, railway tracks, dono phatak aur aati hui train">' +
   '<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">' +
   '<stop offset="0" stop-color="#e0f2fe"/><stop offset="1" stop-color="#ffffff"/></linearGradient></defs>' +
-  '<rect width="560" height="300" fill="url(#sky)"/>' +
-  '<circle cx="505" cy="42" r="22" fill="#fde68a"/><circle cx="505" cy="42" r="30" fill="#fef3c7" opacity=".55"/>' +
-  '<g class="cloud" fill="#ffffff" opacity=".95"><ellipse cx="120" cy="42" rx="42" ry="14"/><ellipse cx="150" cy="34" rx="30" ry="13"/></g>' +
-  '<g class="cloud" fill="#ffffff" opacity=".9"><ellipse cx="330" cy="30" rx="36" ry="12"/><ellipse cx="356" cy="24" rx="24" ry="10"/></g>' +
-  // distant trees + poles
-  '<g><rect x="18" y="150" width="5" height="42" fill="#92400e"/><circle cx="20" cy="140" r="20" fill="#86efac"/><circle cx="36" cy="150" r="14" fill="#4ade80"/>' +
-  '<rect x="528" y="146" width="5" height="46" fill="#92400e"/><circle cx="530" cy="136" r="19" fill="#86efac"/></g>' +
-  '<g stroke="#94a3b8" stroke-width="3"><path d="M250 108v84M238 120h24"/><path d="M478 104v88M466 116h24"/></g>' +
-  '<path d="M250 112 Q364 128 478 108" stroke="#cbd5e1" fill="none" stroke-width="1.6"/>' +
-  // station building (left, behind platform)
-  '<g><rect x="52" y="112" width="150" height="66" rx="4" fill="#fef3c7" stroke="#d6c48a"/>' +
-  '<path d="M44 114 L127 86 L210 114 Z" fill="#b45309"/>' +
-  '<rect x="66" y="92" width="122" height="20" rx="3" fill="#14532d"/>' +
-  '<text x="127" y="106" text-anchor="middle" font-size="12.5" font-weight="800" fill="#ffffff">LIAQUATPUR STATION</text>' +
-  [64,96,128,160].map(x=>'<rect x="' + x + '" y="128" width="20" height="26" rx="2" fill="#7dd3fc" stroke="#b45309"/>').join('') +
-  '<rect x="112" y="146" width="30" height="32" fill="#92400e"/></g>' +
-  // platform
-  '<rect x="34" y="178" width="196" height="12" rx="3" fill="#d6d3d1"/><rect x="34" y="178" width="196" height="4" fill="#fbbf24"/>' +
-  // ground
-  '<rect x="0" y="228" width="560" height="72" fill="#f0fdf4"/>' +
-  '<rect x="0" y="228" width="560" height="6" fill="#bbf7d0"/>' +
-  // road crossing tracks (perspective), centre x ~392
-  '<polygon points="362,300 422,300 406,196 380,196" fill="#475569"/>' +
-  '<polygon points="390,300 394,300 394,200 392,200" fill="#f8fafc" opacity=".85"/>' +
-  '<polygon points="366,300 374,300 384,198 380,198" fill="#f8fafc" opacity=".5"/>' +
-  '<polygon points="412,300 420,300 405,198 401,198" fill="#f8fafc" opacity=".5"/>' +
-  // tracks (patriyan): sleepers + two rails
-  '<g>' + Array.from({length:28},(_,i)=>'<rect x="' + (i*20+2) + '" y="206" width="9" height="24" rx="2" fill="#a8a29e"/>').join('') +
-  '<rect x="0" y="208" width="560" height="4" fill="#64748b"/><rect x="0" y="222" width="560" height="4" fill="#64748b"/>' +
-  '<rect x="0" y="208" width="560" height="1.6" fill="#cbd5e1"/><rect x="0" y="222" width="560" height="1.6" fill="#cbd5e1"/></g>' +
-  // crossing deck over road
-  '<rect x="376" y="204" width="34" height="28" fill="#78716c" opacity=".9"/>' +
-  // train (position set by JS)
-  '<g id="trainG" transform="translate(-400,226)">' +
-    '<rect id="trainLabelBg" x="-196" y="-104" width="200" height="24" rx="12" fill="#14213d"/>' +
-    '<text id="trainLabel" x="-96" y="-88" text-anchor="middle" font-size="12.5" font-weight="800" fill="#ffffff">' + label + '</text>' +
-    (distLabel ? '<text id="distLabel" x="-96" y="-70" text-anchor="middle" font-size="11.5" font-weight="700" fill="#334155">' + esc(distLabel) + '</text>' : '') +
-    trainSvg(t) + '</g>' +
-  // signal post near phatak
-  '<g><rect x="438" y="140" width="5" height="72" fill="#334155"/>' +
-  '<rect x="428" y="112" width="25" height="42" rx="6" fill="#1f2937"/>' +
-  '<circle id="sigRed" cx="440.5" cy="124" r="6.5" fill="#ef4444" class="' + (closed||closing ? 'blink' : '') + '" opacity="' + (closed||closing ? 1 : .18) + '"/>' +
-  '<circle id="sigGreen" cx="440.5" cy="142" r="6.5" fill="#22c55e" opacity="' + (closed||closing ? .18 : 1) + '"/></g>' +
-  // phatak gate posts + barriers (left arm points right, right arm points left)
-  '<g><rect x="352" y="196" width="10" height="40" rx="2" fill="#f8fafc" stroke="#94a3b8"/>' +
-  '<circle cx="357" cy="190" r="6" fill="' + (closed||closing ? '#ef4444' : '#22c55e') + '" class="' + (closed||closing ? 'blink' : '') + '"/>' +
-  '<g class="gateArm" style="transform-origin:357px 202px;transform:rotate(' + gateAngle + 'deg)">' +
-  '<rect x="357" y="198" width="72" height="8" rx="4" fill="#ffffff" stroke="#cbd5e1"/>' +
-  [366,386,406].map(x=>'<rect x="' + x + '" y="198" width="11" height="8" fill="#dc2626"/>').join('') + '</g></g>' +
-  '<g><rect x="424" y="196" width="10" height="40" rx="2" fill="#f8fafc" stroke="#94a3b8"/>' +
-  '<circle cx="429" cy="190" r="6" fill="' + (closed||closing ? '#ef4444' : '#22c55e') + '" class="' + (closed||closing ? 'blink' : '') + '"/>' +
-  '<g class="gateArm" style="transform-origin:429px 202px;transform:rotate(' + (-gateAngle) + 'deg)">' +
-  '<rect x="357" y="198" width="72" height="8" rx="4" fill="#ffffff" stroke="#cbd5e1"/>' +
-  [366,386,406].map(x=>'<rect x="' + x + '" y="198" width="11" height="8" fill="#dc2626"/>').join('') + '</g></g>' +
-  '<text x="393" y="188" text-anchor="middle" font-size="11" font-weight="900" fill="#334155">PHATAK</text>' +
-  // waiting vehicles on road (foreground)
-  '<g id="cars" opacity="' + (showCars ? 1 : 0) + '">' +
-  '<g transform="translate(330,252)"><rect x="0" y="8" width="52" height="18" rx="6" fill="#2563eb"/>' +
-  '<path d="M10 8 L18 -4 H36 L44 8 Z" fill="#93c5fd"/><circle cx="13" cy="27" r="6" fill="#1f2937"/><circle cx="40" cy="27" r="6" fill="#1f2937"/></g>' +
-  '<g transform="translate(404,262)"><rect x="0" y="6" width="44" height="15" rx="5" fill="#f59e0b"/>' +
-  '<path d="M8 6 L15 -3 H30 L37 6 Z" fill="#fde68a"/><circle cx="11" cy="22" r="5" fill="#1f2937"/><circle cx="34" cy="22" r="5" fill="#1f2937"/></g>' +
-  '<g transform="translate(382,240)" stroke="#1f2937" stroke-width="2.6" fill="none">' +
-  '<circle cx="0" cy="14" r="6"/><circle cx="24" cy="14" r="6"/><path d="M0 14 L10 2 H20 L24 14 M10 2 L14 14"/></g></g>' +
-  // direction / side labels
-  '<text x="14" y="262" font-size="11" font-weight="700" fill="#64748b">&#8592; Bahawalpur / Multan side</text>' +
-  '<text x="546" y="262" text-anchor="end" font-size="11" font-weight="700" fill="#64748b">Khanpur / Rohri side &#8594;</text>' +
+  '<rect width="720" height="320" fill="url(#sky)"/>' +
+  '<circle cx="665" cy="40" r="21" fill="#fde68a"/><circle cx="665" cy="40" r="29" fill="#fef3c7" opacity=".55"/>' +
+  '<g class="cloud" fill="#ffffff" opacity=".95"><ellipse cx="105" cy="40" rx="42" ry="14"/><ellipse cx="135" cy="32" rx="30" ry="13"/></g>' +
+  '<g class="cloud" fill="#ffffff" opacity=".9"><ellipse cx="520" cy="28" rx="36" ry="12"/><ellipse cx="546" cy="22" rx="24" ry="10"/></g>' +
+  // station building centre-back
+  '<g><rect x="285" y="86" width="150" height="58" rx="4" fill="#fef3c7" stroke="#d6c48a"/>' +
+  '<path d="M277 88 L360 62 L443 88 Z" fill="#b45309"/>' +
+  '<rect x="299" y="70" width="122" height="19" rx="3" fill="#14532d"/>' +
+  '<text x="360" y="83" text-anchor="middle" font-size="12" font-weight="800" fill="#ffffff">LIAQUATPUR STATION</text>' +
+  [297,329,361,393].map(x=>'<rect x="' + x + '" y="100" width="20" height="24" rx="2" fill="#7dd3fc" stroke="#b45309"/>').join('') +
+  '<rect x="345" y="118" width="30" height="26" fill="#92400e"/></g>' +
+  '<rect x="262" y="144" width="196" height="11" rx="3" fill="#d6d3d1"/><rect x="262" y="144" width="196" height="4" fill="#fbbf24"/>' +
+  // scrolling poles/trees (move opposite train = train chalti hui lagti hai)
+  '<g id="scrollBg">' + Array.from({length:7},(_,i)=>{const x=i*120+30;
+    return '<g><rect x="' + x + '" y="150" width="5" height="44" fill="#92400e"/><circle cx="' + (x+2) + '" cy="140" r="17" fill="#86efac"/>' +
+    '<path d="M' + (x+58) + ' 112v82M' + (x+47) + ' 124h22" stroke="#94a3b8" stroke-width="3"/></g>';}).join('') + '</g>' +
+  '<rect x="0" y="232" width="720" height="88" fill="#f0fdf4"/><rect x="0" y="232" width="720" height="6" fill="#bbf7d0"/>' +
+  // BOTH phataks: roads under tracks first
+  crossingSvg(185, '1. KACHARI ROAD PHATAK', '', gateAngle, closed, closing, 'cars') +
+  crossingSvg(540, '2. DOOSRA PHATAK', 'koi khaas naam nahi', gateAngle, closed, closing, 'cars2') +
+  // patriyan over roads, sleepers scroll
+  '<g id="sleepers">' + Array.from({length:40},(_,i)=>'<rect x="' + (i*20-18) + '" y="208" width="9" height="24" rx="2" fill="#a8a29e"/>').join('') + '</g>' +
+  '<rect x="0" y="210" width="720" height="4" fill="#64748b"/><rect x="0" y="224" width="720" height="4" fill="#64748b"/>' +
+  '<rect x="0" y="210" width="720" height="1.6" fill="#cbd5e1"/><rect x="0" y="224" width="720" height="1.6" fill="#cbd5e1"/>' +
+  // train always visible when there is one, even 10+ km door
+  (t ? '<g id="trainG" transform="translate(80,228)">' +
+    '<rect x="-210" y="-112" width="230" height="25" rx="12" fill="#14213d"/>' +
+    '<text x="-95" y="-95" text-anchor="middle" font-size="12.5" font-weight="800" fill="#ffffff">' + label + '</text>' +
+    (distLabel ? '<rect x="-205" y="-84" width="220" height="21" rx="10" fill="#ffffff" stroke="#cbd5e1"/>' +
+    '<text id="distLabel" x="-95" y="-69" text-anchor="middle" font-size="12" font-weight="800" fill="#166534">' + esc(distLabel) + '</text>' : '') +
+    trainSvg(t) + '</g>' : '') +
+  '<text x="14" y="306" font-size="11" font-weight="700" fill="#64748b">&#8592; Bahawalpur / Multan side</text>' +
+  '<text x="706" y="306" text-anchor="end" font-size="11" font-weight="700" fill="#64748b">Khanpur / Rohri side &#8594;</text>' +
   '</svg>';
 }
 
-/* Train scene position: signedKm>0 = Khanpur/Rohri (right) side, <0 = Bahawalpur (left).
-   Phatak at x=393. Non-linear scale so far trains sit at edge, near trains move visibly. */
+/* Train scene position: dono phatak x=185 aur x=540, darmiyan x=362.
+   signedKm>0 = Khanpur/Rohri (right) side se aa rahi hai, <0 = Bahawalpur (left) side.
+   Far train bhi scene ke kinare par saaf dikhti hai aur chalti rehti hai. */
 function sceneX(km) {
-  if (km == null || isNaN(km)) return -420;
+  if (km == null || isNaN(km)) return 90;
   const a = Math.abs(km);
-  const off = a < 0.4 ? a * 60 : 24 + Math.sqrt(a) * 17;
-  return 393 + Math.sign(km) * Math.min(off, 175);
+  const off = a < 0.4 ? a * 90 : 36 + Math.sqrt(a) * 34;
+  return 362 + Math.sign(km) * Math.min(off, 262);
 }
+let scrollOff = 0, lastFrame = Date.now();
 function placeTrain() {
   const g = document.getElementById('trainG');
   if (!g || shownKm == null) return;
   const t = last && last.train;
   const dist = Math.abs(shownKm);
-  const scale = dist > 60 ? .58 : dist > 25 ? .74 : dist > 8 ? .88 : 1;
-  // signedKm>0 train is on right side travelling left (front faces left): flip
+  const scale = dist > 60 ? .62 : dist > 25 ? .78 : dist > 8 ? .9 : 1;
   const flip = shownKm > 0.2 ? -1 : 1;
-  const x = sceneX(shownKm) - flip * 30; // keep loco near mapped point
-  g.setAttribute('transform', 'translate(' + x.toFixed(1) + ',226) scale(' + (flip*scale).toFixed(3) + ',' + scale + ')');
+  const x = sceneX(shownKm) - flip * 34;
+  const bob = (t && t.speedKmh > 0 && !reducedMotion) ? Math.sin(Date.now()/90) * 1.1 : 0;
+  g.setAttribute('transform', 'translate(' + x.toFixed(1) + ',' + (228+bob).toFixed(1) + ') scale(' + (flip*scale).toFixed(3) + ',' + scale + ')');
   const speed = t && t.speedKmh != null ? t.speedKmh : 0;
-  g.style.setProperty('--wheelDur', speed > 0 ? Math.max(.25, 60/speed) + 's' : '999s');
-  g.style.setProperty('--speedOpacity', speed > 45 ? .8 : speed > 5 ? .4 : 0);
+  g.style.setProperty('--wheelDur', speed > 0 ? Math.max(.22, 55/speed) + 's' : '999s');
+  g.style.setProperty('--speedOpacity', speed > 5 ? .85 : 0);
+  const smoke = document.getElementById('smokeG');
+  if (smoke) smoke.style.display = speed > 0 ? '' : 'none';
 }
-/* smooth motion between 30s refreshes: ease toward target, then creep by real speed */
-setInterval(() => {
+/* Continuous motion: background (patriyan/poles/darakht) train ki mukhalif simt
+   chalta hai, is liye train hamesha AATI HUI lagti hai jab speed > 0.
+   Asal position distanceKm se rehti hai, jhoot nahi banta. */
+function animateScene() {
+  requestAnimationFrame(animateScene);
+  const now = Date.now(), dt = Math.min(.1, (now - lastFrame) / 1000); lastFrame = now;
   if (reducedMotion || shownKm == null || targetKm == null) return;
-  const now = Date.now(), dt = (now - lastTick) / 1000; lastTick = now;
   shownKm += (targetKm - shownKm) * Math.min(1, dt * .8);
   if (Math.abs(targetKm - shownKm) < .05 && simSpeed > 0) {
     shownKm += simDir * simSpeed / 3600 * dt;
     targetKm = shownKm;
   }
+  if (simSpeed > 0) {
+    // train right side se aaye to background right ko, left se aaye to left ko
+    const bgDir = shownKm > 0.2 ? 1 : -1;
+    scrollOff = (scrollOff + bgDir * Math.min(260, 40 + simSpeed * 1.9) * dt) % 120;
+    const bg = document.getElementById('scrollBg');
+    if (bg) bg.setAttribute('transform', 'translate(' + scrollOff.toFixed(1) + ',0)');
+    const sl = document.getElementById('sleepers');
+    if (sl) sl.setAttribute('transform', 'translate(' + (scrollOff % 20).toFixed(1) + ',0)');
+  }
   placeTrain();
-}, 120);
+}
+requestAnimationFrame(animateScene);
 
 function statsHtml(t) {
   if (!t || t.distanceKm == null) return '';
@@ -351,7 +367,7 @@ function render(data) {
   // set train motion target
   if (t && t.signedKm != null) {
     targetKm = t.inSection ? 0 : t.signedKm;
-    if (shownKm == null) shownKm = targetKm;
+    if (shownKm == null || Math.abs(targetKm - shownKm) > 15) shownKm = targetKm;
     simSpeed = t.speedKmh || 0;
     // approaching if ETA in future: signedKm moves toward 0; if passed, away from 0
     const approaching = (t.inMin == null || t.inMin > 0) && !t.inSection;
