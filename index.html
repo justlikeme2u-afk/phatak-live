@@ -228,13 +228,70 @@ footer{font-size:var(--fs-meta);margin-top:24px}
  .status,.faisla,.wx,.strip,.box,.card,.info,.fb{padding:14px}
  .scene3d .chip{font-size:.68rem}
 }
+
+/* ===== UI REDO 31 Dec 2026 — references: Pinterest soft/glass boards, Aura weather (gradient hero, frosted cards), shadcn/Tailwind MIT kits (card tokens, pill buttons). Original CSS, no copied assets. ===== */
+:root{--ink:#14201c;--muted:#6b7a74;--line:rgba(20,40,32,.08);--radius:28px;--shadow:0 18px 40px -18px rgba(20,50,38,.25);--shadow-sm:0 8px 24px -12px rgba(20,50,38,.18)}
+html{background:#f4f7f5}
+body{background:
+ radial-gradient(560px 320px at 110% -60px,rgba(125,211,252,.35),transparent 60%),
+ radial-gradient(520px 300px at -10% 180px,rgba(167,243,208,.45),transparent 60%),
+ radial-gradient(480px 300px at 50% 115%,rgba(253,224,171,.35),transparent 60%),
+ linear-gradient(180deg,#fbfdfc,#f2f6f4 40%,#eef4f1);min-height:100vh}
+.wrap{max-width:640px;padding:16px 16px calc(110px + env(safe-area-inset-bottom))}
+header{position:sticky;top:10px;z-index:40;background:rgba(255,255,255,.72);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);border:1px solid rgba(255,255,255,.8);box-shadow:var(--shadow-sm);border-radius:22px;padding:12px 16px;margin-bottom:14px}
+header h1{font-size:1.08rem;font-weight:900}
+.clock b{font-size:1.15rem;font-weight:900}
+.badge{backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.7);box-shadow:inset 0 1px 0 rgba(255,255,255,.9)}
+/* status hero gradient */
+.status{position:relative;overflow:hidden;border:none;border-radius:32px;padding:30px 20px 26px;color:#fff;box-shadow:var(--shadow);background:linear-gradient(135deg,#64748b,#334155);animation:rise .6s ease both}
+.status::before,.status::after{content:"";position:absolute;border-radius:50%;background:rgba(255,255,255,.16)}
+.status::before{width:220px;height:220px;right:-70px;top:-90px}
+.status::after{width:140px;height:140px;left:-50px;bottom:-70px;background:rgba(255,255,255,.10)}
+body[data-s=open] .status{background:linear-gradient(135deg,#10b981,#047857 60%,#065f46)}
+body[data-s=warn] .status{background:linear-gradient(135deg,#f59e0b,#d97706 55%,#b45309)}
+body[data-s=closed] .status{background:linear-gradient(135deg,#f43f5e,#dc2626 55%,#991b1b)}
+.status b{position:relative;z-index:1;color:#fff!important;font-size:clamp(2.2rem,11vw,3.6rem);text-shadow:0 2px 18px rgba(0,0,0,.18)}
+.status span{position:relative;z-index:1;color:rgba(255,255,255,.94);font-size:1.05rem;font-weight:700}
+.status .confidence{background:rgba(255,255,255,.22);color:#fff;border:1px solid rgba(255,255,255,.45);backdrop-filter:blur(8px)}
+.status .warning{color:#fff}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+/* cards: shadcn-style tokens, 28px radius */
+.box,.stat,.card,.row,.wx,.info,.fb,.strip{border:1px solid rgba(255,255,255,.85);border-radius:var(--radius);background:rgba(255,255,255,.86);backdrop-filter:blur(10px);box-shadow:var(--shadow-sm);animation:rise .6s ease both}
+.box,.wx,.info,.fb,.strip{padding:20px}
+h2{font-size:1.25rem;font-weight:900;letter-spacing:-.02em;margin:30px 4px 12px}
+.scene3d{border:none;border-radius:32px;box-shadow:var(--shadow);margin-top:14px}
+#bubble{background:rgba(255,255,255,.82);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.9);box-shadow:var(--shadow-sm)}
+.scene3d .chip{background:rgba(20,32,28,.72);color:#fff;border:none;backdrop-filter:blur(8px);border-radius:999px}
+.faisla{border:none;border-radius:28px;padding:20px;color:#fff;background:linear-gradient(135deg,#0f766e,#115e59);box-shadow:var(--shadow)}
+body[data-s=warn] .faisla{background:linear-gradient(135deg,#b45309,#92400e)}
+body[data-s=closed] .faisla{background:linear-gradient(135deg,#b91c1c,#7f1d1d)}
+.faisla b{color:#fff;font-size:1.35rem}.faisla p{color:rgba(255,255,255,.92)}
+.stat b{font-size:clamp(1.9rem,9vw,2.8rem);font-weight:900;letter-spacing:-.03em}
+.wx .bigtemp{font-size:clamp(3rem,14vw,4.4rem);font-weight:800}
+.hourly .hr{border:none;border-radius:18px;background:linear-gradient(180deg,#f0f9ff,#fff);box-shadow:inset 0 0 0 1px rgba(14,116,144,.08)}
+.card{border-top:none;position:relative;overflow:hidden}
+.card::before{content:"";position:absolute;inset:0 0 auto 0;height:6px;background:var(--c)}
+.todayrow{border:none;border-radius:20px;box-shadow:var(--shadow-sm);padding:14px 16px}
+button{border:none;border-radius:18px;background:#14201c;color:#fff;box-shadow:var(--shadow-sm);transition:transform .15s ease,box-shadow .15s ease}
+button:active{transform:scale(.97)}
+.fb .opts button{background:#fff;color:var(--ink);border:1.5px solid var(--line);box-shadow:none}
+.fb button.sel{background:#14201c;color:#fff;border-color:#14201c}
+.actions button{min-height:56px}
+.emgrid a{border-radius:20px!important;box-shadow:var(--shadow-sm)}
+/* floating bottom nav (glass dock) */
+.bottomnav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;display:flex;gap:4px;padding:6px;border-radius:999px;background:rgba(255,255,255,.78);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);border:1px solid rgba(255,255,255,.9);box-shadow:0 18px 44px -14px rgba(20,50,38,.4);max-width:calc(100vw - 24px)}
+.bottomnav a{display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 16px;border-radius:999px;color:var(--muted);text-decoration:none;font-size:.72rem;font-weight:800;line-height:1.1;transition:all .2s ease}
+.bottomnav a svg{width:21px;height:21px}
+.bottomnav a.active{background:#14201c;color:#fff;box-shadow:var(--shadow-sm)}
+@media(max-width:420px){.bottomnav a{padding:8px 12px}.wrap{padding-left:12px;padding-right:12px}}
+@media (prefers-reduced-motion:reduce){.status,.box,.stat,.card,.row,.wx,.info,.fb,.strip{animation:none}}
 </style>
 </head>
 <body data-s="unknown">
 <main class="wrap">
 <header><div class="hleft"><h1>🚦 Liaquatpur Phatak Live</h1><span class="badge" id="badge">LOADING</span></div><div class="clock" aria-label="Pakistan ka waqt"><b id="clockTime">--:--:--</b><span id="clockDate">PKT</span></div></header>
 
-<section class="status" aria-live="polite">
+<section class="status" id="sec-status" aria-live="polite">
 <b id="status">LOADING…</b>
 <span id="count">Status check ho raha hai</span><span id="confidence" class="confidence"></span><span id="warning" class="warning"></span>
 </section>
@@ -255,7 +312,7 @@ footer{font-size:var(--fs-meta);margin-top:24px}
 
 <div class="driverwarn" id="driverWarn" role="alert" hidden></div>
 
-<div class="wxgrid">
+<div class="wxgrid" id="sec-mausam">
 <section class="wx" aria-label="Liaquatpur ka mausam">
 <h3>🌤️ Liaquatpur mausam</h3>
 <div id="wxBody"><p class="meta">Mausam load ho raha hai…</p></div>
@@ -318,7 +375,7 @@ footer{font-size:var(--fs-meta);margin-top:24px}
 <p class="meta" id="actionMsg" aria-live="polite"></p>
 <p class="meta">📱 Phone par: browser menu se <b>"Add to Home screen"</b> karein, phir ye app ki tarah khulegi.</p>
 
-<h2>Aanay wali trains</h2>
+<h2 id="sec-trains">Aanay wali trains</h2>
 <div id="upcoming"><p class="meta">Loading…</p></div>
 
 <h2>Aaj ki trains — scheduled time</h2>
@@ -344,7 +401,7 @@ footer{font-size:var(--fs-meta);margin-top:24px}
 <p class="meta">Number dabate hi call lag jayegi. Phatak par hadsa ho to pehle 1122, phir 15 par call karein.</p>
 </section>
 
-<h2>Feedback — asal haal bataein</h2>
+<h2 id="sec-feedback">Feedback — asal haal bataein</h2>
 <section class="fb" aria-label="Phatak feedback">
 <p class="meta" style="margin-top:0">Jo phatak aap ke samne hai, us ka asal haal select karein. Photo lein to saaf pata chalega konsa phatak khula ya band hai. Photo aap ke phone par rehti hai, share dabane par hi jati hai.</p>
 <h3>Doosra Phatak (Multan side) asal mein?</h3>
@@ -370,6 +427,17 @@ footer{font-size:var(--fs-meta);margin-top:24px}
 
 <footer>Har 30 second mein update hota hai</footer>
 </main>
+<nav class="bottomnav" aria-label="App sections">
+<a href="#sec-status" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 21V8l8-5 8 5v13"/><path d="M9 21v-6h6v6"/></svg>Status</a>
+<a href="#sec-mausam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="8" cy="8" r="3.2"/><path d="M8 2v1.5M2 8h1.5M3.8 3.8l1 1M12.2 3.8l-1 1"/><path d="M10 20h7.5a3.5 3.5 0 0 0 .6-6.95A5 5 0 0 0 8.4 14 3.2 3.2 0 0 0 10 20z"/></svg>Mausam</a>
+<a href="#sec-trains"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="3" width="14" height="13" rx="3"/><path d="M5 11h14M8.5 20l-2 2M15.5 20l2 2"/><circle cx="9" cy="13.5" r=".6" fill="currentColor"/><circle cx="15" cy="13.5" r=".6" fill="currentColor"/></svg>Trains</a>
+<a href="#sec-feedback"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>Feedback</a>
+</nav>
+<script>
+// bottom nav active state (UI only)
+(function(){var links=[].slice.call(document.querySelectorAll('.bottomnav a'));var secs=links.map(function(a){return document.querySelector(a.getAttribute('href'))});function onScroll(){var y=scrollY+innerHeight*0.35,idx=0;secs.forEach(function(el,i){if(el&&el.offsetTop<=y)idx=i});links.forEach(function(a,i){a.classList.toggle('active',i===idx)})}addEventListener('scroll',onScroll,{passive:true});onScroll();links.forEach(function(a){a.addEventListener('click',function(e){var el=document.querySelector(a.getAttribute('href'));if(el){e.preventDefault();el.scrollIntoView({behavior:'smooth',block:'start'})}})})})();
+</script>
+
 
 <script>
 (function(){
