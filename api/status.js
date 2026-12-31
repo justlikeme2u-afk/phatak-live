@@ -865,6 +865,29 @@ function applyWarning(body, now) {
   return body;
 }
 
+// ---- Aaj ki scheduled trains + busy hours (andaaza) ----
+// Sirf timetable hai: asal train late/early ho sakti hai, goods train
+// schedule ke baghair bhi aa sakti hai. passed = scheduled time guzar gaya,
+// next = agli scheduled train.
+function todayTrains(now) {
+  const list = SCHEDULED.map(s => {
+    const arrMin = hmToMin(s.arr);
+    return {
+      name: s.name, number: s.no, dir: s.dir, freight: !!s.freight,
+      scheduledAt: fmt(arrMin), arrMin,
+      state: arrMin < now ? 'passed' : 'upcoming',
+    };
+  }).sort((a, b) => a.arrMin - b.arrMin);
+  const nx = list.find(t => t.state === 'upcoming');
+  if (nx) nx.state = 'next';
+  return list.map(({ arrMin, ...t }) => t);
+}
+function busyHours() {
+  const counts = new Array(24).fill(0);
+  for (const s of SCHEDULED) counts[Math.floor(hmToMin(s.arr) / 60)]++;
+  return counts.map((count, hour) => ({ hour, label: fmt(hour * 60), count }));
+}
+
 let cache = { at: 0, body: null };
 const gpsTrack = new Map(); // number -> {lat, lon, since}
 function annotateGpsStaleness(trains) {
@@ -950,10 +973,12 @@ module.exports = async (req, res) => {
   }
   body = consistencyGuard(body, now);
   body = applyWarning(body, now);
+  body.todayTrains = todayTrains(now);
+  body.busyHours = busyHours();
   cache = { at: Date.now(), body };
   res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=120');
   return res.status(200).json(body);
 };
 
 // Exposed for local tests only; Vercel uses the default handler above.
-module.exports._test = { etaAtLiaquatpur, buildStatus, extraTrainMeta, parseMetroTrainPage, positionInfo, haversineKm, consistencyGuard, computePhataks, detectGpsStale, ghostTrains, applyWarning, SCHEDULED, extraTrainMeta2: extraTrainMeta, PHATAKS, LINE };
+module.exports._test = { etaAtLiaquatpur, buildStatus, extraTrainMeta, parseMetroTrainPage, positionInfo, haversineKm, consistencyGuard, computePhataks, detectGpsStale, ghostTrains, applyWarning, todayTrains, busyHours, SCHEDULED, extraTrainMeta2: extraTrainMeta, PHATAKS, LINE };
