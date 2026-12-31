@@ -98,6 +98,27 @@ footer{margin-top:20px;font-size:.78rem;color:var(--muted);text-align:center}
 .scene3d .chip{position:absolute;bottom:10px;background:rgba(255,255,255,.94);border:2px solid #10231c;border-radius:10px;padding:5px 10px;font-weight:800;font-size:13px;color:#10231c;z-index:3}
 .scene3d .chip.l{left:10px}.scene3d .chip.r{right:10px}
 @media(max-width:520px){#bubble{font-size:13px}.scene3d .chip{font-size:11px;padding:4px 7px}}
+
+/* UI polish 31 Dec 2026: premium clean, warning clear, white bg */
+body{background:#fff}
+.wrap{max-width:640px;margin:0 auto;padding:14px 14px 28px}
+header h1{font-size:1.35rem;letter-spacing:-.02em}
+.scene3d{border-radius:22px;box-shadow:0 10px 30px rgba(15,40,25,.12);margin-top:12px}
+.status{border-radius:22px;padding:22px 16px;box-shadow:0 8px 24px rgba(15,40,25,.08)}
+.status b{font-size:clamp(2rem,10vw,3.2rem)}
+body[data-s="warn"] .status{background:#fff7e0}
+body[data-s="warn"] .status b{color:#9a6a00}
+.confidence{display:inline-block!important;margin-top:10px;padding:5px 12px;border-radius:999px;background:#eef4ff;color:#2456a6;font-size:.85rem;font-weight:700}
+.warning{display:block;margin-top:10px;color:#8a5a00;font-weight:700;line-height:1.45}
+.warning:empty,.confidence:empty{display:none!important}
+.faisla{border-radius:20px;padding:16px;margin-top:14px;box-shadow:0 6px 18px rgba(15,40,25,.06)}
+.faisla b{font-size:1.15rem}
+.cards{gap:12px}
+.card{border-radius:20px;padding:16px}
+.card b{font-size:1.25rem}
+.fb{border-radius:20px;padding:16px}
+.fb .opts button{min-height:52px;font-size:1rem;border-radius:14px;font-weight:750}
+button{touch-action:manipulation}
 </style>
 </head>
 <body data-s="unknown">
@@ -118,7 +139,7 @@ footer{margin-top:20px;font-size:.78rem;color:var(--muted);text-align:center}
 
 <section class="status" aria-live="polite">
 <b id="status">LOADING…</b>
-<span id="count">Status check ho raha hai</span>
+<span id="count">Status check ho raha hai</span><span id="confidence" class="confidence"></span><span id="warning" class="warning"></span>
 </section>
 
 <section class="faisla" id="faisla"><b id="faislaTitle">Faisla check ho raha hai…</b><p id="faislaText">Live data aa jaye to bata dein ge rukna behtar hai ya overpass wala pull.</p></section>
@@ -263,10 +284,10 @@ function tick(now){
 /* ---------- helpers ---------- */
 function num(v){return typeof v==="number"&&isFinite(v)}
 function val(v){return v===undefined||v===null||v===""?"—":String(v)}
-function set(id,v){$(id).textContent=val(v)}
+function set(id,v){var e=$(id);if(e)e.textContent=val(v)}
 function tName(t){return t?[t.name,t.number].filter(Boolean).join(" "):"Koi train nahi"}
 function delayText(m){return !num(m)?"—":m>0?m+" min late":m<0?-m+" min pehle":"Time par"}
-function stateOf(s){return s==="KHULA HAI"?"open":s==="BAND HONE WALA HAI"?"warn":s==="BAND HAI"?"closed":"unknown"}
+function stateOf(s){return s==="KHULA HAI"?"open":(s==="BAND HONE WALA HAI"||s==="BAND HO SAKTA HAI")?"warn":s==="BAND HAI"?"closed":"unknown"}
 
 function setBubble(text){
   $("bubbleText").textContent=text;
@@ -289,7 +310,7 @@ function render(){
 
   var countText=st==="unknown"?"Gate khud dekh kar faisla karein":
     (num(d.countdownMin)?d.countdownMin+" min — ":"")+(d.countdownLabel||"");
-  set("count",countText);
+  set("count",countText); set("confidence",(d&&d.confidence)?("Bharosa: "+d.confidence):""); set("warning",(d&&d.warning)||"");
   var phataks=(d&&Array.isArray(d.phataks))?d.phataks:[];
   var byId={};phataks.forEach(function(x){byId[x.id]=x});
   [["doosra",300],["kachari",500]].forEach(function(pair){
@@ -378,7 +399,8 @@ function renderFeatures(d,st){
   var openPh=phs.filter(function(x){return x.status==="KHULA HAI"});
   var closedPh=phs.filter(function(x){return x.status==="BAND HAI"});
   var nearTrain=t&&(t.atStation||(num(t.distanceKm)&&t.distanceKm<=12));
-  if(st!=="unknown"&&openPh.length===1&&closedPh.length===1&&!nearTrain){
+  if(d&&d.status==="BAND HO SAKTA HAI"){title="⚠️ OVERPASS WALA PULL BEHTAR HAI";text=d.warning||"Scheduled train ka live data nahi mila, gate band ho sakta hai. Ehtiyat karein, overpass le lein.";}
+  else if(st!=="unknown"&&openPh.length===1&&closedPh.length===1&&!nearTrain){
     title="✅ "+openPh[0].name.toUpperCase()+" SE NIKAL JAYEIN";
     text=closedPh[0].name+" band hai, lekin "+openPh[0].name+" khula hai (andaaza). Wahan se niklein, gate aur signal dekh kar.";
   }
@@ -485,7 +507,7 @@ function fbText(){
   return "Phatak feedback: "+(fbVerdict?fbVerdict.toUpperCase():"—")+
     " | Time: "+new Date().toLocaleTimeString("en-US",{timeZone:"Asia/Karachi"})+" PKT"+
     " | "+actual+" | "+phs+
-    " | Website status: "+$("status").textContent+
+    " | Website status: "+$("status").textContent+" | Bharosa: "+(d.confidence||"—")+
     " | Train: "+(d.train?tName(d.train):"—")+" ETA "+val(t.etaLiaquatpur)+" gate "+val(t.gateClose)+"-"+val(t.gateOpen)+
     " | Distance: "+val(t.distanceKm)+" km | Speed: "+val(t.speedKmh)+" km/h | Source: "+val(d.source)+
     (fbPhotoFile?" | Photo saath hai":" | Photo nahi")+(failed?" (offline)":"");

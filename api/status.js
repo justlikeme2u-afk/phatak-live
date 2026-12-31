@@ -782,6 +782,89 @@ function consistencyGuard(body, now) {
   return body;
 }
 
+
+// ---- Ghost scheduled trains (31 Dec 2026, Salman approved) ----
+// Shak ho to KHULA kabhi nahi. 30 Dec 16:25 gate BAND tha, scheduled
+// freight 305UP (16:30) live feed mein thi hi nahi (GPS report nahi),
+// website ne KHULA keh diya. Rule: scheduled train ka window qareeb ho
+// aur live data mein woh train na mile => BAND HO SAKTA HAI warning,
+// KHULA nahi. Freight window zyada wide (freight early/late bohat hoti
+// hai, aksar GPS report nahi karti); passenger window chhota kyun ke
+// passenger aam taur par late hoti hai aur feed mein mil jati hai.
+function ghostTrains(now, liveNumbers) {
+  const live = new Set(liveNumbers || []);
+  const ghosts = [];
+  for (const s of SCHEDULED) {
+    if (live.has(s.no)) continue;
+    const r = rel(hmToMin(s.arr), now); // + = scheduled time abhi aana hai
+    const win = s.freight ? { before: 20, after: 60 } : { before: 12, after: 35 };
+    if (r <= win.before && r >= -win.after) {
+      ghosts.push({
+        name: s.name, number: s.no, dir: s.dir, freight: !!s.freight,
+        scheduledAt: fmt(hmToMin(s.arr)), relMin: r,
+        windowEndsInMin: r + win.after,
+        reason: 'scheduled train, live data nahi',
+      });
+    }
+  }
+  return ghosts.sort((a,b)=>Math.abs(a.relMin)-Math.abs(b.relMin));
+}
+function applyWarning(body, now) {
+  const ghosts = body.ghosts || [];
+  const staleNear = (body.upcoming||[]).some(t=>t.gpsStale && t.distanceKm!=null && t.distanceKm<=25 && t.inMin>=-12 && t.inMin<=30);
+  const scan = body.freightScan;
+  const scanRecent = !!(scan && scan.batch > 0);
+  // Confidence label: pakka live / andaaza / data nahi — ehtiyat
+  if (body.source !== 'live' || ghosts.length) body.confidence = 'data nahi — ehtiyat';
+  else if ((body.feedAgeMin==null || body.feedAgeMin<=5) && !staleNear && scanRecent && body.sourcesAgree !== false) body.confidence = 'pakka live';
+  else body.confidence = 'andaaza';
+  body.confidenceNote = body.confidence==='pakka live'
+    ? 'Live data fresh hai, koi scheduled train ghayab nahi.'
+    : body.confidence==='andaaza'
+    ? 'Live data hai lekin kuch cheez pakki nahi (GPS purana / scan / source farq). Gate dekh kar jayein.'
+    : 'Scheduled train ka live data nahi mila ya feed band hai. BAND HO SAKTA HAI, ehtiyat karein.';
+  if (ghosts.length && body.status === 'KHULA HAI') {
+    const g = ghosts[0];
+    body.status = 'BAND HO SAKTA HAI';
+    body.countdownMin = Math.max(0, Math.round(g.windowEndsInMin));
+    body.countdownLabel = 'scheduled train, live data nahi — ehtiyat window baqi (andaaza)';
+    body.warning = 'BAND HO SAKTA HAI — ' + g.name + ' ' + g.number +
+      ' scheduled ' + g.scheduledAt + ', live data nahi mila. Gate band ho sakta hai, overpass behtar hai.';
+    body.train = {
+      name: g.name, number: g.number, dir: g.dir, freight: g.freight,
+      etaLiaquatpur: g.scheduledAt, inMin: g.relMin,
+      gateClose: fmt(now + g.relMin - GATE_CLOSE_BEFORE_MIN),
+      gateOpen: fmt(now + g.relMin + GATE_OPEN_AFTER_MIN),
+      delayMin: null, nextStation: null, currentStation: null,
+      atStation: false, gpsStale: false, stopping: true, inSection: false,
+      updatedAt: null, method: 'scheduled-ghost', ghost: true,
+      distanceKm: null, speedKmh: null, speedSource: 'none',
+      signedKm: null, fromSide: 'Scheduled train hai, live position nahi mili',
+      nearestStation: null,
+    };
+    body.phataks = PHATAKS.map(ph=>({
+      id: ph.id, name: ph.name, side: ph.side, status: 'BAND HO SAKTA HAI',
+      countdownMin: body.countdownMin, countdownLabel: body.countdownLabel,
+      gateClose: body.train.gateClose, gateOpen: body.train.gateOpen,
+      trainNumber: g.number, trainName: g.name, role: null, ghost: true,
+    }));
+  } else if (ghosts.length) {
+    body.warning = 'Scheduled train ' + ghosts[0].number + ' ka live data nahi mila — ehtiyat.';
+  }
+  // Data record (learning): har response apni prediction record karta hai
+  // taake feedback se match ho sake. Server par free storage nahi hai,
+  // is liye record payload mein aata hai aur feedback message mein jata
+  // hai; local log file mein Salman/Muse record karte hain.
+  body.record = {
+    atPKT: fmt(now), status: body.status, confidence: body.confidence,
+    train: body.train ? body.train.number : null,
+    ghosts: ghosts.map(g=>g.number),
+    feedAgeMin: body.feedAgeMin != null ? body.feedAgeMin : null,
+    source: body.source,
+  };
+  return body;
+}
+
 let cache = { at: 0, body: null };
 const gpsTrack = new Map(); // number -> {lat, lon, since}
 function annotateGpsStaleness(trains) {
@@ -845,6 +928,7 @@ module.exports = async (req, res) => {
       feedAgeMin: Math.max(0, Math.round(feed.ageMin)),
       liveTrainsInFeed: feed.trains.length,
       freightScan: feed.freightScan || null, sourcesAgree,
+      ghosts: ghostTrains(now, feed.trains.map(t=>t.number)),
       serverTimePKT: fmt(now),
       note: 'Live GPS based via ' + feed.feedSource + '. Gate has no sensor: close/open times are calculated andaaza. All mainline passenger trains are checked; freight is scanned in rotation, so a freight train can still be missed for a few minutes. Station dono phatakon ke darmiyan hai, fasla sirf ~1 km: train station par ho to dono band ho sakte hain.',
     };
@@ -858,16 +942,18 @@ module.exports = async (req, res) => {
     body = {
       ...buildStatus(candidates, now, 'fallback-estimate'),
       feedUpdatedAt: null, feedAgeMin: null, liveTrainsInFeed: 0,
+      ghosts: ghostTrains(now, []), freightScan: null, sourcesAgree: null,
       serverTimePKT: fmt(now),
       note: 'Live feed unavailable (' + e.message + '). Showing timetable + typical ' +
         TYPICAL_DELAY_MIN + ' min delay estimate. This is NOT live.',
     };
   }
   body = consistencyGuard(body, now);
+  body = applyWarning(body, now);
   cache = { at: Date.now(), body };
   res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=120');
   return res.status(200).json(body);
 };
 
 // Exposed for local tests only; Vercel uses the default handler above.
-module.exports._test = { etaAtLiaquatpur, buildStatus, extraTrainMeta, parseMetroTrainPage, positionInfo, haversineKm, consistencyGuard, computePhataks, detectGpsStale, extraTrainMeta2: extraTrainMeta, PHATAKS, LINE };
+module.exports._test = { etaAtLiaquatpur, buildStatus, extraTrainMeta, parseMetroTrainPage, positionInfo, haversineKm, consistencyGuard, computePhataks, detectGpsStale, ghostTrains, applyWarning, SCHEDULED, extraTrainMeta2: extraTrainMeta, PHATAKS, LINE };
