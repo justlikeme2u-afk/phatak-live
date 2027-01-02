@@ -285,6 +285,49 @@ button:active{transform:scale(.97)}
 .bottomnav a.active{background:#14201c;color:#fff;box-shadow:var(--shadow-sm)}
 @media(max-width:420px){.bottomnav a{padding:8px 12px}.wrap{padding-left:12px;padding-right:12px}}
 @media (prefers-reduced-motion:reduce){.status,.box,.stat,.card,.row,.wx,.info,.fb,.strip{animation:none}}
+
+/* ===== Reference UI (Salman image 2 Jan 2027): light-blue canvas, illustrated hero, colorful tiles, white section cards, pastel notices, bottom nav. Compact, not bulky. ===== */
+:root{--ink:#0b2a4a;--muted:#5b7a99;--line:#dcebf7;--blue:#1283e6;--blue2:#0b5fc0}
+html,body{background:linear-gradient(180deg,#d9efff 0,#eaf5ff 260px,#eef7ff 100%)!important;color:var(--ink)}
+.wrap{max-width:560px;padding:10px 12px 96px}
+header{position:relative;overflow:hidden;border-radius:26px;padding:18px 16px 16px;margin:0 0 12px;color:#fff;background:linear-gradient(135deg,#0ea5e9,#1283e6 55%,#0b5fc0);box-shadow:0 16px 34px -18px rgba(11,95,192,.65)}
+header::after{content:"";position:absolute;right:-40px;bottom:-70px;width:220px;height:140px;border-radius:50%;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.5),rgba(74,222,128,.55) 55%,rgba(34,197,94,.0) 72%)}
+header h1{font-size:1.45rem;font-weight:900;letter-spacing:-.02em;position:relative;z-index:1}
+header .badge{background:rgba(255,255,255,.92);position:relative;z-index:1}
+.clock{position:relative;z-index:1;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.45);backdrop-filter:blur(6px);border-radius:16px;padding:8px 12px;text-align:right}
+.clock b{display:block;font-size:1.15rem;line-height:1.1}.clock span{font-size:.72rem;opacity:.95}
+.status{margin-top:0;padding:16px;border-radius:24px;background:#fff!important;border:1px solid #fff;box-shadow:0 14px 30px -20px rgba(11,60,110,.45)}
+.status b{font-size:clamp(1.9rem,9vw,2.7rem)}
+.confidence{display:inline-block!important;margin-top:8px;background:#e8f3ff;color:#0b5fc0;border-radius:999px;padding:4px 12px;font-size:.8rem}
+.scene3d{margin-top:12px;border-radius:24px;border:4px solid #fff;box-shadow:0 16px 32px -20px rgba(11,60,110,.5)}
+.faisla{margin-top:12px;padding:14px 16px;border-radius:22px;border:none;background:linear-gradient(135deg,#e0f2fe,#dcfce7);box-shadow:0 12px 26px -20px rgba(11,60,110,.5)}
+.faisla b{font-size:1.2rem}
+.tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:14px 2px 12px}
+.tiles a{display:flex;flex-direction:column;align-items:center;gap:6px;text-decoration:none;color:var(--ink);font-size:.72rem;font-weight:800}
+.tiles i{font-style:normal;width:52px;height:52px;display:grid;place-items:center;font-size:24px;border-radius:16px;background:linear-gradient(145deg,var(--t1),var(--t2));box-shadow:0 10px 18px -10px rgba(11,60,110,.65)}
+.tiles a:active i{transform:scale(.94)}
+.notice{display:flex;gap:10px;align-items:center;background:linear-gradient(135deg,#dcfce7,#ecfdf5);border-radius:20px;padding:12px 14px;margin-bottom:12px;box-shadow:0 10px 22px -18px rgba(11,60,110,.5)}
+.notice>span{font-size:22px}.notice b{display:block;font-size:.95rem}.notice small{color:#3f6212;font-size:.8rem;line-height:1.35;display:block}
+.notice em{margin-left:auto;font-style:normal;background:#f04438;color:#fff;font-size:.68rem;font-weight:900;border-radius:999px;padding:3px 9px}
+h2{display:flex;align-items:center;gap:8px;font-size:1.05rem;font-weight:900;margin:18px 2px 10px;color:var(--ink)}
+h2::after{content:"View All ›";margin-left:auto;font-size:.75rem;font-weight:700;color:var(--muted)}
+.box,.wx,.strip,.info,.fb,.card,.stat,.row{border:none!important;border-radius:20px!important;background:#fff!important;box-shadow:0 12px 26px -22px rgba(11,60,110,.55)}
+.wxgrid{gap:10px}.wx{padding:14px}.wx h3{font-size:.95rem}
+.box{padding:14px 16px}.two{gap:10px}.stat{padding:12px 8px}
+.cards{gap:10px}.card{padding:13px 14px;border-top:none!important}
+.card b{font-size:1.2rem}
+.info{padding:14px 16px;margin-top:12px}
+.warn{border:none;border-radius:18px;background:#fff7e8}
+.safe{background:#fff0ef}
+.actions button,.fb button{border:none;border-radius:16px;background:#eef6ff;color:#0b5fc0;min-height:48px;font-size:.92rem}
+.actions button:first-child{background:linear-gradient(135deg,#1283e6,#0b5fc0);color:#fff}
+.fb button.sel{background:#dcfce7;color:#166534;box-shadow:inset 0 0 0 2px #22c55e}
+.emgrid a{border-radius:16px;background:#eef6ff}
+.bottomnav{background:rgba(255,255,255,.96)!important;border-top:1px solid #dcebf7;box-shadow:0 -10px 28px -20px rgba(11,60,110,.55)}
+.bottomnav a{color:#7aa0c2;font-weight:800}
+.bottomnav a.active{color:var(--blue)}
+.meta{font-size:.82rem}
+@media(max-width:420px){.tiles{grid-template-columns:repeat(3,1fr);gap:12px 8px}.tiles i{width:56px;height:56px}header h1{font-size:1.25rem}}
 </style>
 </head>
 <body data-s="unknown">
@@ -310,6 +353,16 @@ button:active{transform:scale(.97)}
 
 <section class="faisla" id="faisla"><b id="faislaTitle">Faisla check ho raha hai…</b><p id="faislaText">Live data aa jaye to bata dein ge rukna behtar hai ya overpass wala pull.</p></section>
 
+
+<nav class="tiles" aria-label="Quick services">
+<a href="#sec-status"><i style="--t1:#12b76a;--t2:#0b8a4a">🚦</i>Status</a>
+<a href="#sec-mausam"><i style="--t1:#ff9f2e;--t2:#f97316">🌤️</i>Mausam</a>
+<a href="#sec-trains"><i style="--t1:#8b5cf6;--t2:#6d28d9">🚂</i>Trains</a>
+<a href="#sec-feedback"><i style="--t1:#2f80ed;--t2:#1d4ed8">💬</i>Feedback</a>
+<a href="#sec-overpass"><i style="--t1:#14b8a6;--t2:#0f766e">🌉</i>Overpass</a>
+<a href="#sec-emergency"><i style="--t1:#f04438;--t2:#d92d20">🚨</i>Emergency</a>
+</nav>
+<div class="notice"><span>📢</span><div><b>Notices &amp; Updates</b><small>Shak ho to KHULA nahi — “BAND HO SAKTA HAI” warning aayegi. Gate hamesha khud dekhein.</small></div><em>New</em></div>
 <div class="driverwarn" id="driverWarn" role="alert" hidden></div>
 
 <div class="wxgrid" id="sec-mausam">
@@ -358,7 +411,7 @@ button:active{transform:scale(.97)}
 </div>
 <p class="meta">Station dono phatakon ke darmiyan hai, fasla sirf ~1 km hai, is liye train station par ho to dono band ho sakte hain. Alternate route: overpass wala pull.</p>
 
-<section class="info" aria-label="Overpass wala alternate route">
+<section class="info" id="sec-overpass" aria-label="Overpass wala alternate route">
 <b>🌉 Overpass wala pull — alternate route</b>
 <p><b>Kachari Road phatak</b> (Khanpur side) ke paas overpass wala pull hai. Jab Kachari wala phatak band ho, ya dono phatak band hon (train station par ho to dono band ho sakte hain), to gate par intezar ki bajaye overpass wala pull le lein — train ka koi chakkar nahi.</p>
 <p><b>Doosra Phatak</b> (Multan side) band ho aur Kachari khula ho to Kachari se niklein; Kachari band ho to overpass sab se pakka rasta hai. Jaldi na ho aur gate 5 min mein khulne wala ho to rukna behtar hai.</p>
@@ -390,7 +443,7 @@ button:active{transform:scale(.97)}
 <div class="warn safe">🛑 Ye sirf planning ki maloomat hai. Band phatak kabhi cross na karein.</div>
 
 <!-- Emergency numbers verified 31 Dec 2026: 117 Pakistan Railways helpline (Ministry of Railways official announcement, Dial 117 24h); 1122 Rescue (Punjab Emergency Service rescue.gov.pk); 15 Police (provincial police official sites); 130 Motorway/Highway Police (nhmp.gov.pk, PTA free calls). -->
-<h2>🚨 Emergency numbers</h2>
+<h2 id="sec-emergency">🚨 Emergency numbers</h2>
 <section class="info" style="margin-top:0" aria-label="Emergency numbers">
 <div class="emgrid">
 <a href="tel:1122"><b>1122</b><span>Rescue — ambulance, aag, hadsa</span></a>
